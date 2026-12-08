@@ -1,0 +1,30 @@
+# EduSphere student portal — Supabase project configuration.
+# project_id is a placeholder: link the real project with
+# `supabase link --project-ref <PROJECT_REF>` (that rewrites this
+# value) and do not hand-edit in a made-up ref. prefer `supabase link`
+# for deploys.
+project_id = "edusphere-student-portal"
+
+# Gateway JWT settings (defense in depth — every handler still
+# re-checks the caller's role server-side): student-login must accept
+# unauthenticated requests (students prove themselves with full
+# name + email + access code, staff with their password, and the
+# function verifies both and issues the JWT); track also accepts
+# unauthenticated requests (anonymous browsers may report only
+# essential events — page, client_error, consent — while signed-in
+# callers are re-checked in the handler) and every row is written
+# with the service-role client. get-document and staff-admin require
+# a valid JWT at the gateway AND re-check the caller's role in the
+# handler. _shared/common.ts is bundled into each function; it is
+# not a deployable function of its own, so it has no entry here.
+[functions.student-login]
+verify_jwt = false
+
+[functions.get-document]
+verify_jwt = true
+
+[functions.staff-admin]
+verify_jwt = true
+
+[functions.track]
+verify_jwt = false

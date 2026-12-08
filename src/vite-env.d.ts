@@ -6,17 +6,10 @@
  * `undefined` discovered at runtime.
  */
 interface ImportMetaEnv {
-  readonly VITE_SUPABASE_URL: string;
-  readonly VITE_SUPABASE_ANON_KEY: string;
-  /**
-   * Optional read-only failover target (intended: the existing Supabase
-   * Cloud project, once VITE_SUPABASE_URL above points at the self-hosted
-   * primary). Both fallback vars must be set together to enable failover —
-   * leaving either/both empty keeps today's single-tier behavior with zero
-   * added overhead. See src/lib/supabase.ts and docs/ARCHITECTURE-HA.md.
-   */
-  readonly VITE_SUPABASE_FALLBACK_URL?: string;
-  readonly VITE_SUPABASE_FALLBACK_ANON_KEY?: string;
+  /** `'1'` runs the whole app against the in-memory mock services. */
+  readonly VITE_PORTAL_MOCK?: string;
+  /** Cloudflare Turnstile site key. Absent = no bot-check widget. */
+  readonly VITE_TURNSTILE_SITE_KEY?: string;
   /** Sentry DSN. Empty or absent disables Sentry entirely. */
   readonly VITE_SENTRY_DSN?: string;
   readonly VITE_SENTRY_ENVIRONMENT?: string;

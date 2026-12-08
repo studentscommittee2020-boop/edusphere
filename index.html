@@ -2,26 +2,32 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FSEG 2 — StudentHub</title>
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090a0c" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="EduSphere" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta
+      name="description"
+      content="EduSphere student portal: view past exams, mock exams, and study guides after signing in with your access code."
+    />
+    <title>EduSphere Student Portal</title>
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <script>
-      (() => {
-        try {
-          const saved = localStorage.getItem("edusphere-v2-store");
-          const theme = saved ? JSON.parse(saved)?.state?.theme : null;
-          const resolved = theme === "light" ? "light" : "dark";
-          document.documentElement.dataset.theme = resolved;
-          document.documentElement.style.colorScheme = resolved;
-        } catch {
-          document.documentElement.dataset.theme = "dark";
-          document.documentElement.style.colorScheme = "dark";
-        }
-      })();
-    </script>
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <p style="padding: 1rem; font-family: system-ui, sans-serif">
+        EduSphere needs JavaScript to load. Please enable JavaScript and reload
+        this page.
+      </p>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

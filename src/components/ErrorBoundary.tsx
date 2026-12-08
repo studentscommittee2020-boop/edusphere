@@ -1,6 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
-import { Sentry } from "@/lib/sentry";
 
 interface Props {
   children: ReactNode;
@@ -21,12 +20,6 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error("[ErrorBoundary]", error, info);
-    // React swallows the error once it is caught here, so Sentry only learns
-    // about it if we hand it over explicitly.
-    Sentry.withScope((scope) => {
-      scope.setContext("react", { componentStack: info.componentStack });
-      Sentry.captureException(error);
-    });
   }
 
   handleReset = () => {

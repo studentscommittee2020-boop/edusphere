@@ -1,0 +1,51 @@
+# Cloudflare Pages project for the EduSphere student portal (v5).
+# The static SPA is built to dist/ by Vite; the Pages Functions under
+# functions/ serve /api/* from the same origin (no CORS, HttpOnly cookie
+# sessions). Deploy with:
+#   npm run build
+#   npx wrangler pages deploy dist
+# or, once the project below exists, npx wrangler pages deploy.
+#
+# One-time setup (placeholders below must be replaced first):
+#   npx wrangler d1 create edusphere
+#   npx wrangler r2 bucket create edusphere-library
+# (or create them in the dashboard: Workers & Pages > D1 / R2), then put
+# the returned database_id into [[d1_databases]] below. The Pages project
+# itself must exist under this exact name before the first deploy; if it
+# does not, create it once at dash.cloudflare.com > Workers & Pages >
+# Create > Pages > Upload assets named "edusphere-student-portal".
+name = "edusphere-student-portal"
+pages_build_output_dir = "dist"
+compatibility_date = "2025-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+# D1 database (SQLite). Applied with:
+#   npx wrangler d1 migrations apply DB --local
+#   npx wrangler d1 migrations apply DB --remote
+[[d1_databases]]
+binding = "DB"
+database_name = "edusphere"
+# PLACEHOLDER — replace 00000000-0000-0000-0000-000000000000 with the real
+# database_id printed by `wrangler d1 create edusphere` (or shown in the
+# dashboard under D1 > edusphere > Settings) before deploying remotely.
+database_id = "c34258bb-c45e-4803-aa07-6b627808e4a1"
+migrations_dir = "migrations"
+
+# Private R2 bucket holding the library PDFs. No public access, no custom
+# domain: bytes reach the browser only through the stamped-PDF Pages
+# Function response. Create with:
+#   npx wrangler r2 bucket create edusphere-library
+[[r2_buckets]]
+binding = "LIB"
+bucket_name = "edusphere-library"
+
+# Secrets are NEVER stored in this file. Set them per environment with
+#   npx wrangler pages secret put SESSION_SECRET
+#   npx wrangler pages secret put ACCESS_CODE_PEPPER
+#   npx wrangler pages secret put TURNSTILE_SECRET   (optional, v4.1.7)
+# or in the dashboard (Pages project > Settings > Variables and secrets),
+# and locally in the gitignored .dev.vars (see .dev.vars.example).
+# Non-secret variables (ENVIRONMENT=production, and VITE_* build-time
+# values such as VITE_PORTAL_MOCK) belong in the dashboard per
+# environment (Production / Preview), not as real values here, so that
+# local `wrangler pages dev` keeps using .dev.vars.

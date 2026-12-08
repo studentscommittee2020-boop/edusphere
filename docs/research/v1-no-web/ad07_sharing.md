@@ -1,0 +1,52 @@
+# Research Note AD07: Account and Access-Code Sharing Prevention
+
+## 1. Summary and verdict
+- No browser technique stops a determined sharer; the realistic goal is making mass sharing costly, visible, and individually revocable.
+- One shared code is economically fatal: one offline payment can serve a cohort, while you pay per-view stamping and egress costs.
+- Highest value: per-student codes, a 2-device allowance, and soft anomaly flagging before any hard blocking.
+- Heavy fingerprinting and IP locks are mostly theatre on shared phones and university/mobile NAT, and will punish honest students.
+- Your existing per-student watermark is traceability; code/device controls are deterrence and containment, not proof.
+
+## 2. Techniques ranked by value-for-effort
+
+### 1. Per-student unique codes tied to name + email
+**How:** Replace the shared cohort code with one long, human-readable code per student; keep storing only its bcrypt hash, bind it via `students.access_code_id`, and verify name+email+code in `student-login` as today. **Stops:** Posting one code that works for everyone; a leak exposes one identity and can be revoked without punishing payers. **Bypassed:** The payer gives friends their code plus name/email, or logs in and screenshots/records pages — a code is still a bearer credential. **Mobile:** None, except paste/typing errors on small keyboards; allow paste and unambiguous characters. **Cost:** Near-zero software cost; mainly offline distribution/printing operations. **Privacy/legal:** No new personal data if plaintext is shown once and never logged.
+
+### 2. Device allowance with guided reset
+**How:** On login, register the existing device-id cookie plus a persisted client device UUID against the student; allow 2 active devices, flag a third, and provide council/self-service reset. **Stops:** A code handed to 20 classmates exhausting slots; makes casual code-passing visibly risky. **Bypassed:** Clearing cookies/incognito creates a “new device” (also a false-positive source), or friends use the payer’s logged-in phone. **Mobile:** Highest friction of the list — cookie expiry (notably iOS), cleared storage, phone replacement, shared family devices. Needs a 24h grace/swap path, never a bricked account. **Cost:** One new table, login logic, council UI. **Privacy/legal:** Device IDs are pseudonymous personal data; disclose purpose, limit retention (e.g. review after 90 days), restrict staff access.
+
+### 3. Concurrent-session and velocity scoring — soft first, hard later
+**How:** Use already-logged `login_events`/`document_views` (device, IP, country, session, timestamps) to score distinct devices/IPs/countries per student per hour/day and impossible travel. Soft = allow + abuse flag + in-app warning; hard = block new logins only after repeated/clear abuse. **Stops:** Fast public-code spread and simultaneous multi-person use. **Bypassed:** Slow, sequential sharing; a VPN in the same country; borrowing the payer’s device. **Mobile:** Retries on weak connections and multiple tabs must not count as new devices; university NAT means many honest students share one IP, so IP alone proves nothing. **Cost:** SQL views/queries on existing logs; no vendor. **Privacy/legal:** IP/geolocation logs are sensitive — minimise retention, truncate what you can, and get advice on Lebanon Law No. 81/2018 duties and whether GDPR/ePrivacy apply to you (unverified here — check current law/scope).
+
+### 4. Short expiry and instant per-student revocation/reissue
+**How:** Use the existing `expires_at` on access codes: per-student codes expire at term end; council can disable one code, bump a session epoch, and reissue a fresh code (shown once). **Stops:** Indefinite resale after one payment; limits leak lifetime. **Bypassed:** Sharing before expiry; screenshots already taken survive expiry (watermark is the only trace). **Mobile:** No impact if expiry is shown well ahead and renewal is simple; sudden expiry mid-exam-season is a support disaster. **Cost:** Low; mostly admin workflow. **Privacy/legal:** Keep an audit trail of who issued/revoked what, without storing plaintext codes.
+
+### 5. Coarse fingerprinting only — reject heavy JS fingerprinting
+**How:** Keep server-side signals you already collect in `_shared/device.ts` (UA, browser/OS, screen, language, timezone, device type, IP/country) as corroboration for the device registry. **Stops:** Very little beyond what the device cookie already stops. **Bypassed:** Browser switch, private mode, UA spoofing; mobile browsers are highly homogeneous, so canvas/WebGL/font fingerprints add little and false-match shared-device families. **Mobile:** Heavy fingerprint scripts cost CPU/battery/weak-connection budget for near-zero gain and may be blocked by anti-tracking. **Cost:** Coarse signals are free (already collected); heavy libraries are “free” but add privacy/support debt. **Privacy/legal:** Fingerprinting is personal-data processing likely needing a lawful basis/consent depending on jurisdiction; do not deploy covert fingerprinting — verify Lebanon/GDPR position with counsel first.
+
+### 6. Public-leak detection and response (Telegram/WhatsApp)
+**How:** Honest limits: WhatsApp is end-to-end encrypted and private groups cannot (and should not) be monitored; scraping them also risks terms/privacy problems. Practically: manual reports, occasional checks of *public* Telegram groups for your code format/portal name, and primarily server-side detection (one code suddenly lighting up many devices/countries). **Response:** Revoke and reissue only that student’s code, message the payer neutrally (“your code was compromised, here is a new one”), never publicly shame — the payer may be a victim of theft/coercion. **Stops:** Nothing directly; deterrence comes from students knowing leaks are attributable via unique codes + watermarks. **Bypassed:** Private groups, slow drip sharing, cropped screenshots. **Mobile/cost:** No student impact; cost is staff time, not a monitoring vendor. **Privacy/legal:** Act only on public posts containing your code; collect the minimum; an accusation based on a stolen code is a defamation/harassment risk.
+
+## 3. Concrete recommendation for this stack
+
+**Phase A (do now, soft enforcement):**
+1. **Migration (next after 101):** enforce one active code per student (partial unique index on `access_codes.student_id`); add `students.session_epoch int not null default 1`, `students.credentials_revoked_at timestamptz`; add `student_devices (id, student_id, device_id_hash, label, first_seen_at, last_seen_at, revoked_at)` and `student_sessions (id, student_id, device_id_hash, session_epoch, created_at, last_seen_at, revoked_at)`. Store only hashes of device UUIDs, using a dedicated secret (check current Supabase secrets/pricing docs — unverified here).
+2. **`supabase/functions/student-login/index.ts`:** after existing code verification, upsert the device from `deviceFromRequest`, count active distinct devices (30d), create a session row with the current epoch, and log `ALLOW` / `FLAG_NEW_DEVICE` / `FLAG_VELOCITY` to the existing activity log. Do not hard-block in phase A.
+3. **`supabase/functions/get-document/index.ts`:** you already re-check the `students` row per request — also verify the presented session/device is active and epoch matches; return the existing generic 403 otherwise. This makes revocation effective on live sessions, not just fresh logins.
+4. **`supabase/functions/staff-admin/index.ts`:** add actions `issue_student_code`, `revoke_student_code`, `list_student_devices`, `revoke_device`, `reset_student_devices`, `force_student_relogin` (epoch++), all audit-logged; plaintext code returned once.
+5. **Client (`src/services/portalApi.ts`, `src/lib/tracker.ts`, `src/contexts/AuthContext.tsx`):** persist device UUID in `localStorage` (not cookie alone), send it as `X-Device-Id` on login and document requests; add the “used on another device / contact council” screen with a copyable support message.
+6. **Council Students tab:** show device count, last-seen OS/browser, flags, and the buttons above. No plaintext codes ever after issue.
+
+**Starting thresholds to tune with data (pilot, not gospel):** allow 2 devices; flag ≥4 distinct devices in 24h, ≥3 device_ids viewing documents within 10 minutes, or logins from ≥3 countries in 1h. Hard-block new logins only after a warning plus repeated threshold breaches, or an absurd burst (e.g. >10 distinct devices/24h) pending council review. Crucially, keep the existing 120 views/hour cap in `get-document`.
+
+**Phase B (only after 2–4 weeks of flag data):** consider making the third device replace the oldest inactive one automatically after 24h, and auto-suspending a code on extreme bursts. Do not skip Phase A measurement.
+
+## 4. Risks, false positives, and what to measure
+
+**False positives that will hurt honest students:** shared family phones (siblings with separate paid accounts fighting over a 2-device allowance); school/shared devices; cleared cookies and browser updates minting “new” devices; lost/replaced phones before exams; Lebanese mobile CGNAT and university NAT making IP/country signals meaningless; students who bought legitimately but whose code was photographed by a friend. Every hard block needs a fast, human recovery path — otherwise students fall back to screenshots and piracy, which is worse for attribution.
+
+**Other risks:** A payer whose code is stolen gets punished instead of helped; device/IP logs become a breach liability; over-aggressive revocation creates exam-week support spikes (the shared-code rotation problem you already documented, now per-student — smaller blast radius, still real).
+
+**Measure weekly during pilot:** distribution of devices per student; flags per 1,000 logins and council-adjudicated precision of each flag; % of flagged cases confirmed sharing vs honest; reset/support tickets per 1,000 logins and median time-to-restore; egress/stamped-PDF cost per active student; time from first anomalous login to revocation; false-flag rate by OS/browser (watch iOS cookie churn). Set an explicit abort rule (e.g. if >2% of honest logins are impeded, revert to soft-only).
+
+**Unknowns I cannot verify here:** exact current Supabase free/paid limits and session-API behaviour (check current pricing/docs); Lebanon Law 81/2018 and possible GDPR/ePrivacy applicability and consent wording — get local legal advice before adding any fingerprinting or retaining IP/device logs longer than necessary.

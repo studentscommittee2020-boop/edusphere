@@ -1,0 +1,5 @@
+# SPA fallback: every path that is not a real static asset serves the app
+# shell and lets React Router resolve the route client-side
+# (/login, /library, /doc/:id, /council, /privacy). Status 200 (rewrite),
+# not 301/302, so deep links keep their URL.
+/* /index.html 200

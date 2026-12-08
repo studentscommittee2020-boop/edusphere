@@ -6,6 +6,18 @@ node_modules/
 .env.local
 .env.*.local
 
+# Cloudflare / Wrangler: local secrets and state, never versioned
+# (.dev.vars.example is the committed template and stays tracked)
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.wrangler/
+
+# local library import staging — staged PDFs are student documents and
+# must never be committed (production copies live in the R2 LIB bucket)
+library/
+library-staging/
+
 # build
 dist/
 dist-ssr/
@@ -26,7 +38,7 @@ supabase/.temp/
 *.sw?
 
 # OS
-.DS_Store
+DS_Store
 Thumbs.db
 
 # logs
@@ -35,3 +47,6 @@ npm-debug.log*
 
 .vercel
 .env*.local
+
+# production secrets and the owner password (never commit)
+.secrets/

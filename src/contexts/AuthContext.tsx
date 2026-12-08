@@ -1,309 +1,545 @@
 import {
   createContext,
-  useContext,
-  useState,
-  useEffect,
   useCallback,
+  useContext,
+  useEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
-import { supabase } from "@/lib/supabase";
-import type { User, Session } from "@supabase/supabase-js";
-import type { Profile } from "@/types/database";
-import { getDevRole } from "@/lib/devAuth";
-import { setSentryUser } from "@/lib/sentry";
-import { setTelemetryUser } from "@/lib/telemetry";
+import { flushTracker, track } from "@/lib/tracker";
+import { getTermsStatus } from "@/services/portalApi";
+import { getMockSession, onMockSessionChange } from "@/services/portalMock";
+import type { Role, TermsStatus } from "@/types/portal";
 
-const IDLE_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
-const ADMIN_REFRESH_MS = 5 * 60 * 1000; // re-check admin status every 5 min
-
-// ── Types ─────────────────────────────────────────────────────────────────────
-
-interface AuthContextValue {
-  user: User | null;
-  session: Session | null;
-  profile: Profile | null;
-  isLoading: boolean;
-  isAdmin: boolean;
-  /** Super-administrator. Implies isAdmin. Verified server-side via is_owner(). */
-  isOwner: boolean;
-  isDoctor: boolean;
-  isCommitteeAdmin: boolean;
-  isVerifiedStudent: boolean;
-  /** True only after a verified authenticator-app factor upgrades the session to AAL2. */
-  isMfaVerified: boolean;
-  /** True when the account has opted into an authenticator factor. */
-  hasMfaFactor: boolean;
-  isAuthenticated: boolean;
-  signIn: (
-    email: string,
-    password: string
-  ) => Promise<{ error: Error | null }>;
-  signUp: (
-    email: string,
-    password: string,
-    fullName: string,
-    metadata?: Partial<Pick<Profile, "major" | "semester" | "track">>
-  ) => Promise<{ error: Error | null }>;
-  signOut: () => Promise<void>;
-  updateProfile: (
-    updates: Partial<Profile>
-  ) => Promise<{ data: Profile | null; error: unknown }>;
-  refreshProfile: () => Promise<void>;
+/**
+ * The signed-in user as the portal UI sees it.
+ *
+ * Real mode derives this from `GET /api/me` (CONTRACT v5.4), which
+ * returns `{ role, email, full_name }`; the session itself lives in
+ * the HttpOnly `es_session` cookie and is never readable from
+ * JavaScript. `id` is the server-supplied user id when the payload
+ * carries one (`user_id`/`id`), otherwise the account email, which is
+ * stable for the signed-in account and is what sequence guards below
+ * compare. `email` keeps the previous optional-string shape callers
+ * were written against; `full_name` is the display name.
+ */
+export interface AuthUser {
+  id: string;
+  email: string | undefined;
+  full_name: string | null;
+  aud: string;
+  role: string;
+  app_metadata: Readonly<Record<string, unknown>>;
+  user_metadata: {
+    full_name?: string;
+    name?: string;
+  };
+  created_at: string;
+  updated_at: string;
 }
 
-// ── Context ───────────────────────────────────────────────────────────────────
+export type PortalAuthUser = AuthUser;
+export type SessionUser = AuthUser;
+
+export interface AuthContextValue {
+  user: AuthUser | null;
+  role: Role | null;
+  isStudent: boolean;
+  isCouncil: boolean;
+  isOwner: boolean;
+  isStaff: boolean;
+  fullName: string | null;
+  email: string | null;
+  isLoading: boolean;
+  /** Current terms version for students; null for staff and signed-out users. */
+  termsVersion: string | null;
+  /**
+   * Whether the signed-in student has accepted the current terms. `null`
+   * means the status is not known yet (still loading, or the lookup failed
+   * and `termsError` explains why). Staff are exempt and report `true`.
+   */
+  termsAccepted: boolean | null;
+  isTermsLoading: boolean;
+  termsError: string | null;
+  refreshTerms: () => Promise<void>;
+  refresh: () => Promise<void>;
+  signOut: () => Promise<void>;
+}
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-// ── Provider ──────────────────────────────────────────────────────────────────
+const isMockMode: boolean = import.meta.env.VITE_PORTAL_MOCK === "1";
+const DEVICE_WARNING_STORAGE_KEY = "es_device_warning";
+
+interface MockSessionInfo {
+  userId: string;
+  email: string | null;
+  fullName: string | null;
+  role: Role;
+}
+
+interface MeInfo {
+  role: Role;
+  email: string | null;
+  fullName: string | null;
+  identity: string;
+}
+
+function isRole(value: unknown): value is Role {
+  return value === "student" || value === "council" || value === "owner";
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function pickString(...values: unknown[]): string | null {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim().length > 0) {
+      return value.trim();
+    }
+  }
+  return null;
+}
+
+function parseTermsStatus(value: unknown): TermsStatus | null {
+  const record = asRecord(value);
+  if (!record) return null;
+
+  const version: unknown = record.version;
+  const accepted: unknown = record.accepted;
+  if (typeof version !== "string" || !version.trim()) return null;
+  if (typeof accepted !== "boolean") return null;
+
+  return { version: version.trim(), accepted };
+}
+
+function parseMeResponse(value: unknown): MeInfo | null {
+  const record = asRecord(value);
+  if (!record) return null;
+
+  const roleCandidate: unknown = record.role;
+  if (!isRole(roleCandidate)) return null;
+
+  const email = pickString(record.email);
+  const fullName = pickString(record.full_name, record.fullName, record.name);
+  const identity =
+    pickString(record.user_id, record.id, record.sub) ??
+    (email !== null ? email.toLowerCase() : "signed-in-user");
+
+  return { role: roleCandidate, email, fullName, identity };
+}
+
+function makeAuthUser(info: {
+  id: string;
+  email: string | null;
+  fullName: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+}): AuthUser {
+  const now = new Date().toISOString();
+  return {
+    id: info.id,
+    email: info.email ?? undefined,
+    full_name: info.fullName,
+    aud: "authenticated",
+    role: "authenticated",
+    app_metadata: {},
+    user_metadata: info.fullName
+      ? { full_name: info.fullName, name: info.fullName }
+      : {},
+    created_at: info.createdAt ?? now,
+    updated_at: info.updatedAt ?? now,
+  };
+}
+
+function extractMockSession(raw: unknown): MockSessionInfo | null {
+  const session = asRecord(raw);
+  if (!session) return null;
+
+  const nestedUser = asRecord(session.user);
+  const roleCandidate =
+    session.role ?? session.user_role ?? nestedUser?.role ?? nestedUser?.user_role;
+  if (!isRole(roleCandidate)) return null;
+
+  const userId =
+    pickString(
+      nestedUser?.id,
+      nestedUser?.user_id,
+      nestedUser?.userId,
+      session.user_id,
+      session.userId,
+      session.id,
+      session.sub,
+    ) ?? "mock-user";
+  const email = pickString(nestedUser?.email, session.email);
+  const fullName = pickString(
+    nestedUser?.full_name,
+    nestedUser?.fullName,
+    nestedUser?.name,
+    session.full_name,
+    session.fullName,
+    session.name,
+  );
+
+  return { userId, email, fullName, role: roleCandidate };
+}
+
+function makeMockUser(info: MockSessionInfo): AuthUser {
+  return makeAuthUser({
+    id: info.userId,
+    email: info.email,
+    fullName: info.fullName,
+  });
+}
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  // ── Dev-only role preview ───────────────────────────────────────────────
-  // Read BEFORE the state below so the faked flags can seed the initial state
-  // synchronously. Applying them in an effect instead left a window in which
-  // `isLoading` was already false while the role flags were still at their
-  // defaults — any route guard that evaluated during that window saw a guest
-  // and redirected away. Whether you are authenticated must not depend on
-  // effect ordering.
-  //
-  // `import.meta.env.DEV` is a build-time constant, so this whole branch is
-  // removed from a production bundle — see src/lib/devAuth.ts. It fakes only
-  // the client's view of who you are; every Supabase query still runs
-  // unauthenticated and RLS still governs all data.
-  const devAccount = import.meta.env.DEV ? getDevRole() : null;
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [role, setRole] = useState<Role | null>(null);
+  const [fullName, setFullName] = useState<string | null>(null);
+  const [email, setEmail] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [termsVersion, setTermsVersion] = useState<string | null>(null);
+  const [termsAccepted, setTermsAccepted] = useState<boolean | null>(null);
+  const [isTermsLoading, setIsTermsLoading] = useState(true);
+  const [termsError, setTermsError] = useState<string | null>(null);
+  const resolutionSeq = useRef(0);
+  const termsSeqRef = useRef(0);
+  // Identity key of the last account we successfully resolved (user id
+  // when the server sends one, otherwise the account email). Used to
+  // drop a previous account's role immediately when a different
+  // account signs in, instead of showing the old role while the new
+  // lookup is in flight.
+  const identityRef = useRef<string | null>(null);
 
-  const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
-  const [profile, setProfile] = useState<Profile | null>(devAccount?.profile ?? null);
-  const [isLoading, setIsLoading] = useState(!devAccount);
-  const [isAdmin, setIsAdmin] = useState(devAccount?.isAdmin ?? false);
-  const [isOwner, setIsOwner] = useState(devAccount?.isOwner ?? false);
-  const [isDoctor, setIsDoctor] = useState(devAccount?.isDoctor ?? false);
-  const [isCommitteeAdmin, setIsCommitteeAdmin] = useState(
-    devAccount?.isCommitteeAdmin ?? false,
-  );
-  const [isVerifiedStudent, setIsVerifiedStudent] = useState(
-    devAccount?.isVerifiedStudent ?? false,
-  );
-  const [isMfaVerified, setIsMfaVerified] = useState(!!devAccount);
-  const [hasMfaFactor, setHasMfaFactor] = useState(false);
-
-  // ── Helpers ─────────────────────────────────────────────────────────────────
-
-  const fetchProfile = useCallback(async (userId: string) => {
-    const { data } = await supabase
-      .from("profiles")
-      .select("*")
-      .eq("id", userId)
-      .single();
-    return data as Profile | null;
+  const clearTermsState = useCallback((loading: boolean) => {
+    // Invalidates any terms lookup still in flight for the old identity.
+    termsSeqRef.current += 1;
+    setTermsVersion(null);
+    setTermsAccepted(null);
+    setTermsError(null);
+    setIsTermsLoading(loading);
   }, []);
 
-  const checkAdmin = useCallback(async () => {
-    const { data } = await supabase.rpc("is_admin");
-    return !!data;
-  }, []);
+  const clearState = useCallback(() => {
+    identityRef.current = null;
+    setUser(null);
+    setRole(null);
+    setFullName(null);
+    setEmail(null);
+    clearTermsState(false);
+  }, [clearTermsState]);
 
-  // Owner status is never inferred from the local email — it is answered by the
-  // database, which is also what enforces it. The UI flag is only for chrome.
-  const checkOwner = useCallback(async () => {
-    const { data } = await supabase.rpc("is_owner");
-    return !!data;
-  }, []);
+  const fetchTermsStatusForUser = useCallback(
+    async (identityKey: string): Promise<void> => {
+      const seq = (termsSeqRef.current += 1);
+      setIsTermsLoading(true);
+      setTermsError(null);
 
-  const loadSession = useCallback(
-    async (sess: Session | null) => {
-      if (sess?.user) {
-        const [prof, adminFlag, ownerFlag] = await Promise.all([
-          fetchProfile(sess.user.id),
-          checkAdmin(),
-          checkOwner(),
-        ]);
-        setUser(sess.user);
-        setSession(sess);
-        setProfile(prof);
-        setIsAdmin(adminFlag || ownerFlag);
-        setIsOwner(ownerFlag);
-
-        // Identify the user to observability once, here, rather than at every
-        // call site — this is the only place the session is authoritative.
-        setSentryUser({
-          id: sess.user.id,
-          role: ownerFlag ? "owner" : adminFlag ? "admin" : prof?.role ?? "student",
-        });
-        setTelemetryUser(sess.user.id);
-        setIsDoctor(prof?.role === "doctor");
-        setIsCommitteeAdmin(prof?.role === "committee_admin");
-        // Student routes are student-only. Staff permissions are represented
-        // by their own role flags; conflating them made owner/doctor accounts
-        // inherit the entire "My Academics" portal.
-        setIsVerifiedStudent(
-          prof?.role === "student" && sess.user.app_metadata?.student_verified === true,
+      try {
+        const status = parseTermsStatus(await getTermsStatus());
+        if (seq !== termsSeqRef.current || identityRef.current !== identityKey) {
+          return;
+        }
+        if (!status) {
+          throw new Error("Invalid terms status response");
+        }
+        setTermsVersion(status.version);
+        setTermsAccepted(status.accepted);
+        setTermsError(null);
+      } catch {
+        if (seq !== termsSeqRef.current || identityRef.current !== identityKey) {
+          return;
+        }
+        // Keep any previously verified accepted/version values: a transient
+        // refresh failure must not bounce an already-accepted student back
+        // to /terms. On a first load those values are still null, so the
+        // guard fails closed and shows its retry panel instead of the
+        // protected page.
+        setTermsError(
+          "We could not check the terms status. Please try again.",
         );
-        const { data: assurance } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-        setIsMfaVerified(assurance?.currentLevel === "aal2");
-        setHasMfaFactor(assurance?.nextLevel === "aal2");
+      } finally {
+        if (seq === termsSeqRef.current && identityRef.current === identityKey) {
+          setIsTermsLoading(false);
+        }
+      }
+    },
+    [],
+  );
+
+  const refreshTerms = useCallback(async (): Promise<void> => {
+    const identityKey = identityRef.current;
+    if (!identityKey) {
+      setIsTermsLoading(false);
+      return;
+    }
+    if (role !== "student") {
+      return;
+    }
+    await fetchTermsStatusForUser(identityKey);
+  }, [fetchTermsStatusForUser, role]);
+
+  const applyMockSession = useCallback(
+    (raw: unknown) => {
+      const info = extractMockSession(raw);
+      if (!info) {
+        clearState();
       } else {
-        setUser(null);
-        setSession(null);
-        setProfile(null);
-        setSentryUser(null);
-        setTelemetryUser(null);
-        setIsAdmin(false);
-        setIsOwner(false);
-        setIsDoctor(false);
-        setIsCommitteeAdmin(false);
-        setIsVerifiedStudent(false);
-        setIsMfaVerified(false);
-        setHasMfaFactor(false);
+        const previousIdentity = identityRef.current;
+        identityRef.current = info.userId;
+        setUser(makeMockUser(info));
+        setRole(info.role);
+        setFullName(info.fullName);
+        setEmail(info.email);
+
+        if (info.role === "student") {
+          if (previousIdentity !== info.userId) {
+            setTermsVersion(null);
+            setTermsAccepted(null);
+            setTermsError(null);
+            setIsTermsLoading(true);
+          }
+          void fetchTermsStatusForUser(info.userId);
+        } else {
+          // Staff are exempt from the student terms gate.
+          termsSeqRef.current += 1;
+          setTermsVersion(null);
+          setTermsAccepted(true);
+          setTermsError(null);
+          setIsTermsLoading(false);
+        }
       }
       setIsLoading(false);
     },
-    [fetchProfile, checkAdmin, checkOwner]
+    [clearState, fetchTermsStatusForUser],
   );
 
-  // ── Boot: get existing session ───────────────────────────────────────────────
+  const resolveFromMe = useCallback(async (): Promise<void> => {
+    const seq = ++resolutionSeq.current;
 
-  useEffect(() => {
-    // A dev role preview owns the auth state; letting the real "no session"
-    // path run would immediately clear the faked flags back to guest.
-    if (devAccount) return;
+    let response: Response;
+    try {
+      response = await fetch("/api/me", {
+        credentials: "same-origin",
+        headers: { "X-Requested-With": "portal" },
+      });
+    } catch {
+      // A network failure is not evidence the account is signed out.
+      // Keep any previously verified identity for this same user.
+      if (seq !== resolutionSeq.current) return;
+      setIsLoading(false);
+      if (identityRef.current === null) {
+        setIsTermsLoading(false);
+      }
+      return;
+    }
+    if (seq !== resolutionSeq.current) return;
 
-    supabase.auth.getSession().then(({ data: { session: sess } }) => {
-      loadSession(sess);
-    });
-
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, sess) => {
-      loadSession(sess);
-    });
-
-    return () => subscription.unsubscribe();
-  }, [loadSession, devAccount]);
-
-  // ── Idle timeout: auto-logout after 30 min inactivity ───────────────────────
-
-  const idleTimer = useRef<ReturnType<typeof setTimeout>>();
-
-  useEffect(() => {
-    if (!user) return;
-
-    function resetIdle() {
-      clearTimeout(idleTimer.current);
-      idleTimer.current = setTimeout(async () => {
-        await supabase.auth.signOut();
-      }, IDLE_TIMEOUT_MS);
+    if (response.status === 401) {
+      // No valid session cookie: signed out, whatever we showed before.
+      clearState();
+      setIsLoading(false);
+      return;
+    }
+    if (!response.ok) {
+      // A 5xx from /api/me is transient, not a sign-out.
+      setIsLoading(false);
+      if (identityRef.current === null) {
+        setIsTermsLoading(false);
+      }
+      return;
     }
 
-    const events = ["pointerdown", "keydown", "scroll", "touchstart"] as const;
-    events.forEach((e) => window.addEventListener(e, resetIdle, { passive: true }));
-    resetIdle(); // start timer
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      if (seq !== resolutionSeq.current) return;
+      setIsLoading(false);
+      if (identityRef.current === null) {
+        setIsTermsLoading(false);
+      }
+      return;
+    }
+    if (seq !== resolutionSeq.current) return;
 
-    return () => {
-      clearTimeout(idleTimer.current);
-      events.forEach((e) => window.removeEventListener(e, resetIdle));
-    };
-  }, [user]);
+    const me = parseMeResponse(payload);
+    if (!me) {
+      // A 200 with no usable role is a contract violation; fail closed
+      // to the signed-out state rather than guessing a role.
+      clearState();
+      setIsLoading(false);
+      return;
+    }
 
-  // ── Periodic admin status refresh (every 5 min) ────────────────────────────
+    const previousIdentity = identityRef.current;
+    if (previousIdentity !== null && previousIdentity !== me.identity) {
+      // A different account is becoming active: never keep showing the
+      // previous account's role or terms state while its replacement
+      // is being looked up.
+      termsSeqRef.current += 1;
+      setUser(null);
+      setRole(null);
+      setFullName(null);
+      setEmail(null);
+      setTermsVersion(null);
+      setTermsAccepted(null);
+      setTermsError(null);
+      setIsTermsLoading(me.role === "student");
+    }
 
-  useEffect(() => {
-    if (!user) return;
-    const interval = setInterval(async () => {
-      const [freshAdmin, freshOwner] = await Promise.all([checkAdmin(), checkOwner()]);
-      setIsAdmin(freshAdmin || freshOwner);
-      setIsOwner(freshOwner);
-    }, ADMIN_REFRESH_MS);
-    return () => clearInterval(interval);
-  }, [user, checkAdmin, checkOwner]);
+    identityRef.current = me.identity;
+    const record = asRecord(payload);
+    setUser(
+      makeAuthUser({
+        id: me.identity,
+        email: me.email,
+        fullName: me.fullName,
+        createdAt: pickString(record?.created_at),
+        updatedAt: pickString(record?.updated_at),
+      }),
+    );
+    setRole(me.role);
+    setEmail(me.email);
+    setFullName(me.fullName);
+    setIsLoading(false);
 
-  // ── Actions ──────────────────────────────────────────────────────────────────
+    if (me.role === "student") {
+      // The terms guard in App.tsx waits for this lookup instead of
+      // flashing the library (or bouncing to /terms) prematurely.
+      await fetchTermsStatusForUser(me.identity);
+    } else {
+      // Staff are exempt from the student terms gate.
+      termsSeqRef.current += 1;
+      setTermsVersion(null);
+      setTermsAccepted(true);
+      setTermsError(null);
+      setIsTermsLoading(false);
+    }
+  }, [clearState, fetchTermsStatusForUser]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-    return { error: error as Error | null };
-  }, []);
-
-  const signUp = useCallback(
-    async (
-      email: string,
-      password: string,
-      fullName: string,
-      metadata?: Partial<Pick<Profile, "major" | "semester" | "track">>
-    ) => {
-      const { error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            full_name: fullName,
-            ...metadata,
-          },
-        },
-      });
-      return { error: error as Error | null };
-    },
-    []
-  );
+  const refresh = useCallback(async () => {
+    if (isMockMode) {
+      applyMockSession(getMockSession());
+      return;
+    }
+    await resolveFromMe();
+  }, [applyMockSession, resolveFromMe]);
 
   const signOut = useCallback(async () => {
-    await supabase.auth.signOut();
-  }, []);
+    resolutionSeq.current += 1;
+    termsSeqRef.current += 1;
 
-  const updateProfile = useCallback(
-    async (updates: Partial<Profile>) => {
-      if (!user) return { data: null, error: new Error("Not authenticated") };
-      // Strip role field to prevent privilege escalation
-      const { role: _stripped, ...safeUpdates } = updates as Record<string, unknown>;
-      const { data, error } = await supabase
-        .from("profiles")
-        .update(safeUpdates)
-        .eq("id", user.id)
-        .select()
-        .single();
-      if (data) setProfile(data as Profile);
-      return { data: data as Profile | null, error };
-    },
-    [user]
-  );
+    // A device warning belongs to the account that earned it; never leak
+    // it into the next account sharing this browser and tab session.
+    try {
+      if (typeof window !== "undefined") {
+        window.sessionStorage.removeItem(DEVICE_WARNING_STORAGE_KEY);
+      }
+    } catch {
+      // Storage can be unavailable in restricted browsing contexts.
+    }
 
-  const refreshProfile = useCallback(async () => {
-    if (!user) return;
-    const prof = await fetchProfile(user.id);
-    if (prof) setProfile(prof);
-  }, [user, fetchProfile]);
+    // Queue the logout event and give it a bounded chance to reach the
+    // server while the session cookie is still valid. The track
+    // endpoint accepts logout only from authenticated callers, so
+    // discarding the session first would silently reclassify it as
+    // anonymous and drop it. The bound keeps a dead network from
+    // hanging sign-out.
+    if (identityRef.current !== null) {
+      try {
+        track({ event: "logout" });
+      } catch {
+        // Tracking must never prevent sign-out.
+      }
 
-  // ── Context Value ────────────────────────────────────────────────────────────
+      let timer: ReturnType<typeof setTimeout> | null = null;
+      try {
+        await Promise.race([
+          flushTracker().catch(() => undefined),
+          new Promise<void>((resolve) => {
+            timer = setTimeout(() => resolve(), 2000);
+          }),
+        ]);
+      } catch {
+        // Sign-out proceeds regardless of tracking outcome.
+      } finally {
+        if (timer !== null) {
+          clearTimeout(timer);
+        }
+      }
+    }
+
+    try {
+      const portalApi = await import("@/services/portalApi");
+      await portalApi.logout();
+    } catch {
+      // The server-side session may already be gone or unreachable;
+      // local state is cleared below either way so the UI leaves
+      // protected routes and a stale cookie cannot resurrect it.
+    } finally {
+      clearState();
+      setIsLoading(false);
+    }
+  }, [clearState]);
+
+  useEffect(() => {
+    if (isMockMode) {
+      try {
+        applyMockSession(getMockSession());
+      } catch {
+        clearState();
+        setIsLoading(false);
+      }
+      const unsubscribe: unknown = onMockSessionChange((session: unknown) => {
+        applyMockSession(session);
+      });
+      return () => {
+        if (typeof unsubscribe === "function") {
+          (unsubscribe as () => void)();
+          return;
+        }
+        const record = asRecord(unsubscribe);
+        const unsubscribeFn = record?.unsubscribe;
+        if (typeof unsubscribeFn === "function") {
+          (unsubscribeFn as () => void).call(record);
+        }
+      };
+    }
+
+    void resolveFromMe();
+    return () => {
+      // Invalidate any resolution still in flight for this mount.
+      resolutionSeq.current += 1;
+      termsSeqRef.current += 1;
+    };
+  }, [applyMockSession, clearState, resolveFromMe]);
 
   const value: AuthContextValue = {
     user,
-    session,
-    profile,
+    role,
+    isStudent: role === "student",
+    isCouncil: role === "council",
+    isOwner: role === "owner",
+    isStaff: role === "council" || role === "owner",
+    fullName,
+    email,
     isLoading,
-    isAdmin,
-    isOwner,
-    isDoctor,
-    isCommitteeAdmin,
-    isVerifiedStudent,
-    isMfaVerified,
-    hasMfaFactor,
-    isAuthenticated: !!user || !!devAccount,
-    signIn,
-    signUp,
+    termsVersion,
+    termsAccepted,
+    isTermsLoading,
+    termsError,
+    refreshTerms,
+    refresh,
     signOut,
-    updateProfile,
-    refreshProfile,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
-
-// ── Hook ──────────────────────────────────────────────────────────────────────
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);

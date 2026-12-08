@@ -1,32 +1,109 @@
-import { motion } from "framer-motion";
-import { BarChart3, Cookie, Database, Server, ShieldCheck } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
+import { Link } from "react-router-dom";
+import {
+  Activity,
+  ArrowLeft,
+  Cookie,
+  Eye,
+  FileText,
+  Lock,
+  ShieldCheck,
+  type LucideIcon,
+} from "lucide-react";
+
+interface PrivacySection {
+  icon: LucideIcon;
+  title: string;
+  body: string;
+}
+
+const SECTIONS: PrivacySection[] = [
+  {
+    icon: ShieldCheck,
+    title: "Your account",
+    body: "To sign in, the portal stores your account email and, for students, your full name and whether your access is active. Access codes are never stored in plain text; only a hash is kept. Your successful sign-ins, failed sign-in attempts, login time and login count may be recorded so administrators can see recent activity and protect the paid access code.",
+  },
+  {
+    icon: Cookie,
+    title: "Cookies on your device",
+    body: "The portal uses only first-party, essential cookies with SameSite=Lax, Secure when the site is served over HTTPS, and path=/. The es_did cookie identifies this device or browser for 400 days. The es_sid cookie identifies the current browser session and expires when the browser session ends. The es_session cookie keeps you signed in (HttpOnly, for up to 12 hours) and is cleared when you sign out or it expires. These cookies are essential for security, abuse prevention and bug fixing, so the portal works without a separate cookie opt-in, and the notice can be dismissed once you have read it. The portal may also keep a short device-limit warning in this tab's session storage until you dismiss it or sign out. The portal uses no advertising cookies and no third-party trackers.",
+  },
+  {
+    icon: FileText,
+    title: "Documents and views",
+    body: "Past exams, mock exams, guides and other study documents are kept in private storage and are viewable only in the browser after you sign in. Students never receive a direct or signed document URL. The server stamps a copy of the PDF for each request with your name and email, and the viewer adds its own watermark. When you open a document, the portal records which document was opened, when, how long it stayed on screen, and the highest page reached.",
+  },
+  {
+    icon: Activity,
+    title: "Activity recorded and why",
+    body: "For abuse prevention, account-sharing detection, bug fixing and protecting access to the paid documents, the portal may record your IP address, country and city, browser, operating system, device type, screen size, language, timezone and user agent; successful and failed sign-ins and sign-outs; pages visited; documents opened and closed, time spent and pages reached; errors that break a page; attempts to print, save, copy, drag, right-click, screenshot or open developer tools in the document viewer; and, for administrators, management actions such as uploading or deleting documents, creating access codes, and revoking or restoring a student.",
+  },
+  {
+    icon: Eye,
+    title: "Who can see it and how long it is kept",
+    body: "Activity records are visible only to the portal administrators. They are kept for 180 days and then deleted. The portal does not sell personal information, does not use it for advertising, and does not share it with third parties.",
+  },
+  {
+    icon: Lock,
+    title: "Access, retention and deletion requests",
+    body: "If your access is revoked, you will no longer be able to sign in or view documents. To ask what records are held about you, to correct them, or to request deletion, contact support. We may need to verify that the request comes from the account holder before changing or deleting records, and essential records may need to be kept briefly where there is an open abuse or security matter.",
+  },
+];
 
 export default function Privacy() {
-  const { language } = useAppStore();
-  const isFr = language === "fr";
-  const sections = [
-    { icon: Cookie, titleEn: "Analytics by default", titleFr: "Analyses par défaut", bodyEn: "EduSphere records limited product-use events by default to improve the portal. Essential Supabase storage keeps an authenticated session working.", bodyFr: "EduSphere enregistre par défaut des événements limités d'utilisation du portail afin de l'améliorer. Le stockage Supabase indispensable maintient votre session." },
-    { icon: BarChart3, titleEn: "Curated product events", titleFr: "Événements produit sélectionnés", bodyEn: "We record approved events such as page views and feature use in first-party telemetry and, when configured, PostHog. Automatic click capture, form capture, and session replay are disabled.", bodyFr: "Nous enregistrons des événements approuvés, comme les pages visitées et l'usage des fonctionnalités, dans notre télémétrie interne et, lorsqu'il est configuré, PostHog. La capture automatique des clics, des formulaires et la relecture de session sont désactivées." },
-    { icon: ShieldCheck, titleEn: "What never enters analytics", titleFr: "Ce qui n'entre jamais dans les analyses", bodyEn: "Student file numbers, one-time codes, passwords, phone numbers, email addresses, uploaded documents, assignment content, and university API responses are never sent to analytics. File numbers are used only in memory for eligibility checks, then discarded.", bodyFr: "Les numéros de dossier, codes à usage unique, mots de passe, numéros de téléphone, adresses e-mail, documents déposés, contenu des devoirs et réponses de l'API universitaire ne sont jamais envoyés aux analyses. Les numéros de dossier servent seulement en mémoire à vérifier l'éligibilité, puis sont supprimés." },
-    { icon: Database, titleEn: "Diagnostics", titleFr: "Diagnostics", bodyEn: "Sentry receives limited error and performance diagnostics when configured. It receives an opaque account id after sign-in, not your email or phone. Session Replay is disabled.", bodyFr: "Sentry reçoit des diagnostics limités d'erreur et de performance lorsqu'il est configuré. Après connexion, il reçoit un identifiant de compte opaque, jamais votre e-mail ni votre téléphone. La relecture de session est désactivée." },
-    { icon: Server, titleEn: "Access and protection", titleFr: "Accès et protection", bodyEn: "First-party telemetry is restricted to the system owner by database policies. Analytics cannot grant access to documents, assignments, or accounts.", bodyFr: "La télémétrie interne est réservée au propriétaire du système par les politiques de base de données. Les analyses ne peuvent donner accès ni aux documents, ni aux devoirs, ni aux comptes." },
-  ];
-
   return (
-    <div className="mx-auto max-w-3xl space-y-8 px-4 py-8 sm:px-6 lg:px-10 lg:py-12">
-      <motion.header initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
-        <span className="eyebrow"><Cookie className="size-3.5" />{isFr ? "Transparence" : "Transparency"}</span>
-        <h1 className="mt-2 font-display text-3xl font-extrabold text-gradient-chrome lg:text-4xl">{isFr ? "Confidentialité" : "Privacy"}</h1>
-        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{isFr ? "Voici ce que le portail mesure et protège." : "Here is what the portal measures and protects."}</p>
-      </motion.header>
-      <div className="rule-glow" />
-      <div className="space-y-4">
-        {sections.map((section, index) => {
-          const Icon = section.icon;
-          return <motion.section key={section.titleEn} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: index * 0.06, duration: 0.35 }} className="surface p-5 sm:p-6"><div className="mb-3 flex items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10"><Icon className="size-4.5 text-primary" /></span><h2 className="font-display text-lg font-bold text-foreground">{isFr ? section.titleFr : section.titleEn}</h2></div><p className="text-sm leading-relaxed text-muted-foreground">{isFr ? section.bodyFr : section.bodyEn}</p></motion.section>;
-        })}
+    <main
+      className="min-h-dvh max-w-full bg-background py-10 text-foreground sm:py-12"
+      style={{
+        paddingLeft: "max(1rem, env(safe-area-inset-left))",
+        paddingRight: "max(1rem, env(safe-area-inset-right))",
+        paddingBottom: "max(2.5rem, env(safe-area-inset-bottom))",
+      }}
+    >
+      <div className="mx-auto w-full min-w-0 max-w-3xl">
+        <Link
+          to="/"
+          className="inline-flex min-h-11 max-w-full items-center gap-2 rounded-sm text-base font-medium leading-6 text-foreground transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        >
+          <ArrowLeft aria-hidden="true" strokeWidth={1.5} className="h-[18px] w-[18px] shrink-0" />
+          Back to portal
+        </Link>
+
+        <header className="mt-6 min-w-0">
+          <h1 className="break-words text-3xl font-medium lg:text-4xl">Privacy</h1>
+          <p className="mt-3 max-w-2xl break-words text-base leading-6 text-muted-foreground">
+            How the EduSphere student portal handles your account and the
+            documents you view.
+          </p>
+        </header>
+
+        <div className="mt-8 min-w-0 space-y-4">
+          {SECTIONS.map((section) => {
+            const Icon = section.icon;
+            return (
+              <section
+                key={section.title}
+                className="min-w-0 max-w-full rounded-lg border border-border bg-card p-4 text-card-foreground sm:p-6"
+              >
+                <div className="mb-3 flex min-w-0 max-w-full items-center gap-3">
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-muted text-muted-foreground"
+                    aria-hidden="true"
+                  >
+                    <Icon aria-hidden="true" strokeWidth={1.5} className="h-[18px] w-[18px]" />
+                  </span>
+                  <h2 className="min-w-0 break-words text-lg font-medium leading-6">{section.title}</h2>
+                </div>
+                <p
+                  dir="auto"
+                  className="break-words text-start text-base leading-7 text-muted-foreground"
+                >
+                  {section.body}
+                </p>
+              </section>
+            );
+          })}
+        </div>
       </div>
-    </div>
+    </main>
   );
 }

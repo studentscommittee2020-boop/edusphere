@@ -1,0 +1,46 @@
+# u5_console audit
+
+Direction (already decided, not re-litigated): view-only exam library plus a small council console. Calm, exact, trustworthy. Exam papers, ink, a desk lamp at night. Moments are the document card and viewer chrome elsewhere, and the stat numbers on Overview here. Signature is the small `Ref` stamp detail elsewhere; in these files the same idea is carried by small square tags instead of pills. Fixed palette only: dark surfaces, red primary, green secondary, existing destructive red. No gradients, glows, emoji, or new dependencies. No behaviour change intended: exports, props, routes, API calls and shapes, aria roles and labels, ids, form field names, button and option labels, error strings, keyboard tab handling, filtering, pagination, drawer opening, and the owner-login hiding in Overview are all preserved.
+
+## Changed
+
+1. src/pages/Council.tsx — page title `font-bold` (700) changed to `font-semibold` (600), the heaviest weight in the small type scale.
+2. src/pages/Council.tsx — `sm:py-8` replaced with safe-area-aware `sm:pt-[max(2rem,env(safe-area-inset-top))]` and `sm:pb-[max(2rem,env(safe-area-inset-bottom))]` so the 32px desktop inset no longer overrides the safe-area padding.
+3. src/pages/Council.tsx — alerts count badge made a quiet tag: `rounded-full` to `rounded`, `text-sm` to `text-xs`, `font-bold` to `font-semibold`; the visible number, `tabular-nums`, and the sr-only `(N open alerts)` text are unchanged.
+4. src/pages/Council.tsx — Ponytail: removed the `tabs = TABS` and `effectiveTab = activeTab` aliases and use `TABS` and `activeTab` directly.
+5. src/pages/Council.tsx — Ponytail: replaced ten repeated tabpanel blocks with one exhaustive `Record<TabId, ReactNode>` panel map rendered inside a single section, keeping the same `role="tabpanel"`, `id="council-panel-…"`, and `aria-labelledby="council-tab-…"` values.
+6. src/components/council/OverviewPanel.tsx — stat values `font-bold` changed to `font-semibold`, in both the shared card and the documents-total card that now uses it.
+7. src/components/council/OverviewPanel.tsx — Ponytail: `StatCard` now takes optional `className` and `children`, so the documents-total card reuses the same label, icon tile, value, and description markup instead of duplicating it; its by-kind list is passed as children with unchanged classes and labels.
+8. src/components/council/OverviewPanel.tsx — stat icon tile `rounded-lg` changed to `rounded-sm` (10px in this Tailwind config), matching the control-radius step instead of a near-pill on a 36px tile.
+9. src/components/council/OverviewPanel.tsx — Ponytail: the two identical refresh-icon class expressions now share one `refreshIconClassName` value, including the `motion-safe:animate-spin` reduced-motion guard.
+10. src/components/council/OverviewPanel.tsx — role badge `rounded-full` changed to `rounded` so Owner, Council, and Student read as small stamp tags; colours, labels, and `aria-hidden` initials avatar are unchanged.
+11. src/components/council/OverviewPanel.tsx — arbitrary `ps-[3.25rem]` written as `ps-[52px]`, making the intent explicit (40px avatar + 12px gap, a multiple of 4); relative sign-in time gained `tabular-nums`.
+12. src/components/council/ActivityPanel.tsx — panel intro aligned with the other panel intros: `text-sm` to `text-base leading-relaxed`; the sentence itself is unchanged.
+13. src/components/council/ActivityPanel.tsx — Ponytail: the five device-chip class strings now share one `chipClassName`, with only the per-chip foreground and mono variants kept beside it.
+14. src/components/council/ActivityPanel.tsx — small tags are square instead of pills: country badge `rounded-md` to `rounded`, device chips, event badge, and the mobile filter-count badge `rounded-full` to `rounded`; severity dots stay round because they are status dots, not tags.
+15. src/components/council/ActivityPanel.tsx — clickable and non-clickable row identities now use identical geometry (`mt-2` + `py-1` = 12px from the badge row) instead of 6px + 6px on the button, and the button uses logical `text-start` instead of `text-left`.
+16. src/components/council/ActivityPanel.tsx — Ponytail: `formatAbsoluteTime(item.at)` is computed once per row as `absoluteTime` and reused for the `title` and the rendered time, which also gained `tabular-nums`.
+17. src/components/council/ActivityPanel.tsx — mobile filters button `text-left` changed to logical `text-start`.
+18. src/components/council/ActivityPanel.tsx — event list gap `gap-2.5 sm:gap-2.5` (10px, off the 4px scale) changed to a single `gap-2` (8px), and the off-screen row estimate `[contain-intrinsic-size:auto_170px]` changed to `auto_168px`, a multiple of 4.
+
+## Deliberately left alone
+
+1. All button labels, select options, time-range labels, headings, aria labels, ids, and form field names are unchanged, including `Notable+`, `Last 24 h`, `Show more (… of … shown)`, `Load older`, and `Loading…`; several are plausibly matched by tests.
+2. All error strings are unchanged, including the differing fallbacks in Overview (`We couldn't load the overview…`) and Activity (`Could not load activity…` behind the `We couldn’t load activity` heading), because error text may be asserted and they are sentences, not labels.
+3. Trailing periods on descriptive sentences (page intro, panel intros, empty states, stat descriptions) are kept: they are paragraphs rather than labels or buttons, and removing them here only would make these panels inconsistent with the sibling panels that were not in scope. No label, button, or heading in these files ends with a period.
+4. Stat-card icons are kept: one lucide set, one 16px size, one muted colour, `aria-hidden`, and a distinct icon per metric on an 11-card grid that must scan quickly at 360px. Removing them would be a restyle, not a polish pass, and would diverge from the console card pattern.
+5. Skeleton `animate-pulse` and refresh/loader `animate-spin` are kept because they signal real loading, and every instance already carries `motion-reduce:animate-none` or `motion-safe:animate-spin`; no `transition-all`, hover scaling, gradients, glows, emoji, or uppercase tracked labels were present to remove.
+6. The clickable `<li onClick>` in ActivityPanel is kept: it expands the tap target beyond the name button on phones, and the inner button with `aria-label="View activity for …"` already provides the same action for keyboard and assistive technology. Removing the row handler would shrink the hit area, which is a behaviour change this run forbids.
+7. The near-duplicate relative/absolute time formatters in OverviewPanel and ActivityPanel are kept: extracting a shared helper needs a new module, which is outside the files owned in this run. The integrator can hoist them later without any behaviour risk.
+8. The three ActivityPanel error banners are not merged into one component: their heading, text, and button structure differ slightly, and the saving is small against the risk of altering role, live-region, or text content.
+9. Avatar initials and the severity dots keep `rounded-full`: circles for people and live status dots are conventional and are not count pills. Everything else that was a pill count or meta tag is now a square tag.
+10. The `ms-3` group separator before the library tabs, the 2px `mt-0.5` between a name and its email line, and the 6px gap inside device chips are kept: the first is between-group space inside the tab bar, and the others are the allowed small nudges inside compact rows; widening them would shift aligned text.
+11. Raw (unformatted) event counts in ActivityPanel (`N events shown`, `Show more (x of y shown)`) are kept as-is rather than run through the Overview number formatter, to avoid changing matched text for counts above 999.
+
+## Risks and verification
+
+1. UNVERIFIED: no build, typecheck, test, axe run, or screenshots were run in this headless batch (no command execution available). The integrator should run the project build and `tsc --noEmit`, the council e2e and unit specs, and an axe check before shipping.
+2. Visual snapshots may flag the intended changes only: square tags instead of pills, the smaller stat icon tile radius, the 8px event-list gap, the larger Activity intro, and the safe-area padding classes at `sm`. Verify at 360px, 768px, and 1440px in the dark theme, with long names, emails, IPv6 addresses, timezones, and document titles, checking for horizontal overflow.
+3. The Council panel-map refactor renders identical section attributes by construction, but the integrator should click through all ten tabs (including the three embedded library sections) and exercise ArrowRight, ArrowLeft, Home, and End plus the scroll-into-view behaviour at 360px, for both owner and council accounts, confirming owner sign-ins stay hidden for council in Overview.
+4. The `StatCard` children refactor should be spot-checked so the documents-total card still spans two columns on mobile, keeps its by-kind counts, and matches the skeleton's wide eleventh card.
+5. Activity behaviour is untouched (debounced search, severity and event filters, time ranges, show-more, load-older dedupe, clear-filters, and both drawer entry points); a quick pass with filters changed mid-load is still worthwhile because request cancellation logic is easy to regress.

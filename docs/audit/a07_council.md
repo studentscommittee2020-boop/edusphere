@@ -1,0 +1,37 @@
+# Council console audit (a07)
+
+Scope reviewed: `src/pages/Council.tsx`, `src/components/council/FilesPanel.tsx`, `src/components/council/AccessCodesPanel.tsx`, `src/components/council/StudentsPanel.tsx`, `src/components/council/CouncilAccountsPanel.tsx`, and `src/components/council/OverviewPanel.tsx`, checked against the build contract in the task (roles, `portal_stats()` fields, upload/delete flows, one-time access-code reveal, owner-only council accounts, confirmations, error handling, and 360px/mobile layout).
+
+## Findings
+
+1. **Medium — `src/components/council/FilesPanel.tsx` — filtered document loads could resolve out of order and show stale results.** The debounced search/filter reload had no request sequencing, and the post-upload reload used the filter closure captured at submit time, so an older or stale-filter response could overwrite newer results while the on-screen filters said otherwise. Fix applied: added a request-id guard so only the latest load can set documents/errors/loading, and a latest-filters ref updated by the filter effect so submit/retry reloads read the current filters rather than a stale closure.
+
+2. **Low — `src/components/council/FilesPanel.tsx` — every refilter replaced results with a skeleton, causing flash and scroll loss on mobile.** Fix applied: when documents are already loaded, the existing list now stays visible during subsequent loads (the skeleton shows only when there are no results to show yet); first-load and error/empty states are unchanged.
+
+3. **Medium — `src/components/council/FilesPanel.tsx` — the dropzone still accepted a new file during an active upload.** The disabled `fieldset` does not disable the dropzone `div` handlers, so a file dropped mid-upload changed form state that the upload success handler then cleared. Fix applied: drag-over/drop and `selectFile` now no-op while uploading (with `dropEffect="none"` and dimmed dropzone), pending header checks are cancelled when an upload starts or the file is cleared, and a selection sequence guard prevents an earlier async check from overwriting a later choice.
+
+4. **Medium — `src/components/council/FilesPanel.tsx` — PDF validation trusted the filename/MIME type only.** A non-PDF renamed with a `.pdf` extension (or presented with a PDF MIME type by the OS) passed validation, could be stored as a library document, and then failed for every student when the server tried to stamp it. Fix applied: in addition to the retained extension/MIME, non-empty and 50 MB checks, the selected file must now contain a `%PDF-` header within its first 1024 bytes; failures show an inline error and clear the file input state.
+
+5. **Low — `src/components/council/FilesPanel.tsx` — long selected filenames were truncated with only a `title` tooltip, which touch users cannot reach, and a long unbroken course name could stretch the desktop table.** Fix applied: the selected filename now wraps (`break-all`, `title` retained), and the desktop Course cell wraps within a max width; mobile title/course text already wrapped and is unchanged.
+
+6. **Low — `src/components/council/FilesPanel.tsx` — course suggestions were fetched once on mount and never refreshed.** A course created by a successful upload did not appear in the datalist until remount. Fix applied: extracted a sequenced `loadCourseSuggestions` (failures remain non-fatal because the field is free text) and refresh it after a successful upload.
+
+7. **Low — `src/components/council/AccessCodesPanel.tsx` — the expiry date was sent and displayed on a UTC day boundary instead of the local date chosen in the date input.** Appending `T23:59:59Z` could shift the effective expiry/displayed date by a day depending on the council member's timezone. Fix applied: the chosen date is now interpreted as local end-of-day and converted with `toISOString()` before sending, so the stored instant matches the date the user picked.
+
+8. **Low — `src/components/council/AccessCodesPanel.tsx` — a custom code longer than 128 characters could be created but could never be used to sign in (sign-in rejects codes over 128 chars), and mobile autocorrect/autocapitalization could silently alter the case-sensitive code.** Fix applied: validation now rejects custom codes over 128 characters, the code input disables autocorrect/autocapitalization/spellcheck, and the hint states codes are case-sensitive and must be typed exactly.
+
+9. **Low — `src/components/council/CouncilAccountsPanel.tsx` — the password strength meter and its live text were nested inside the element referenced by the password input's `aria-describedby`.** Screen readers reading the field description could swallow strength announcements as part of the hint. Fix applied: `aria-describedby` now points only at the static hint paragraph; the meter/strength text is a sibling block that keeps its own `role="meter"` and `aria-live`.
+
+10. **Low — `src/components/council/CouncilAccountsPanel.tsx` — the removal confirmation understated the consequence.** It said the member could no longer sign in "as council", but `remove_council` also bans the auth user, so they cannot sign in at all. Fix applied: confirmation copy now says they will no longer be able to sign in.
+
+11. **Low — `src/components/council/StudentsPanel.tsx` — the Active/Total cards showed `0` before the first successful load (and after a failed first load), presenting unknown counts as real zeros.** Fix applied: the cards show `—` until the first successful load; after that, last-known counts remain visible if a later refresh fails, with the existing error banner.
+
+12. **Low — `src/components/council/CouncilAccountsPanel.tsx`, `src/components/council/StudentsPanel.tsx`, `src/components/council/OverviewPanel.tsx` — emails/names were truncated on mobile with no touch-accessible way to read the full value.** The mobile cards relied on a hover-only `title` attribute (and the overview recent sign-ins had no `title` at all), so similar-looking addresses were indistinguishable at 360px. Fix applied: mobile card emails and recent sign-in names/emails now wrap (`break-all`/`break-words`) so the full value is readable; desktop table truncation with `title` is unchanged.
+
+13. **Low — `src/components/council/AccessCodesPanel.tsx`, `src/components/council/CouncilAccountsPanel.tsx`, `src/components/council/FilesPanel.tsx`, `src/components/council/StudentsPanel.tsx` — skeleton pulses and loading spinners animated regardless of `prefers-reduced-motion`.** Fix applied: skeleton blocks gained `motion-reduce:animate-none` and loading icons now use `motion-safe:animate-spin`, matching the pattern already used in `OverviewPanel.tsx`.
+
+## Reviewed with no change
+
+- `src/pages/Council.tsx` — no defects found. Tab semantics, arrow/Home/End keyboard handling, roving `tabIndex`, focus rings, owner-only Council-accounts tab gating, and the horizontally scrollable tab bar at mobile widths were all correct, so the file is intentionally not re-output.
+- Destructive confirmations were already present and correct for document deletion (`FilesPanel`), student revocation (`StudentsPanel`), and council removal (`CouncilAccountsPanel`), including disabled/busy states that prevent double-submits and dialogs that stay open on failure for retry. Access-code activate/deactivate and student restore are reversible one-step actions and were left without confirmations by design.
+- No SQL changes were required in this focus area, so no migration file was added.

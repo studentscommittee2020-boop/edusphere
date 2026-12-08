@@ -1,10 +1,3 @@
-/**
- * Centralized Error Handling for Backend Services
- *
- * Provides standardized error responses and error classification for
- * consistent API error handling across the application.
- */
-
 export type ErrorCode =
   | "VALIDATION_ERROR"
   | "NOT_FOUND"
@@ -17,10 +10,6 @@ export type ErrorCode =
 
 export type HTTPStatus = 400 | 401 | 403 | 404 | 409 | 422 | 500 | 503;
 
-/**
- * A class, not an interface — the helpers below narrow with `instanceof`,
- * which an interface cannot support at runtime.
- */
 export class ApiError extends Error {
   readonly code: ErrorCode;
   readonly details?: unknown;
@@ -40,9 +29,6 @@ export class ApiError extends Error {
   }
 }
 
-/**
- * Classification helper: returns HTTP status based on error type
- */
 export function getHttpStatus(error: unknown): HTTPStatus {
   if (error instanceof ApiError) {
     return error.httpStatus;
@@ -58,23 +44,13 @@ export function getHttpStatus(error: unknown): HTTPStatus {
   return 500;
 }
 
-/**
- * Extracts user-safe error message from database error
- */
 export function getSafeErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     return error.message;
   }
   if (error instanceof Error) {
     const msg = error.message;
-    // Compare against a lowercased copy only. Real Postgres/PostgREST error
-    // text is lowercase ("violates foreign key constraint", "violates
-    // unique constraint", "violates check constraint"), so matching must be
-    // case-insensitive — but `msg` (original case) is what we return, both
-    // from the caller's own already-safe messages and on the fallback path,
-    // so ordinary messages are never mangled into lowercase.
     const lowerMsg = msg.toLowerCase();
-    // Hide sensitive database details from client
     if (lowerMsg.includes("foreign key constraint")) {
       return "This resource is referenced elsewhere and cannot be deleted";
     }
@@ -92,33 +68,23 @@ export function getSafeErrorMessage(error: unknown): string {
   return "An unexpected error occurred";
 }
 
-/**
- * Validation error helper
- */
 export class ValidationError extends Error {
-  constructor(public details: Record<string, string> = {}) {
+  readonly details: Record<string, string>;
+
+  constructor(details: Record<string, string> = {}) {
     super("Validation failed");
     this.name = "ValidationError";
+    this.details = details;
   }
 }
 
-/**
- * Not found error helper
- */
 export class NotFoundError extends Error {
   constructor(resource: string, id?: string) {
-    super(
-      id
-        ? `${resource} with ID ${id} not found`
-        : `${resource} not found`
-    );
+    super(id ? `${resource} with ID ${id} not found` : `${resource} not found`);
     this.name = "NotFoundError";
   }
 }
 
-/**
- * Unauthorized error helper (user not logged in)
- */
 export class UnauthorizedError extends Error {
   constructor(message = "User is not authenticated") {
     super(message);
@@ -126,9 +92,6 @@ export class UnauthorizedError extends Error {
   }
 }
 
-/**
- * Forbidden error helper (user lacks permissions)
- */
 export class ForbiddenError extends Error {
   constructor(message = "User does not have permission for this action") {
     super(message);
@@ -136,9 +99,6 @@ export class ForbiddenError extends Error {
   }
 }
 
-/**
- * Conflict error helper (duplicate resource)
- */
 export class ConflictError extends Error {
   constructor(message: string) {
     super(message);
@@ -146,9 +106,6 @@ export class ConflictError extends Error {
   }
 }
 
-/**
- * Converts thrown error to standardized response format
- */
 export function formatErrorResponse(error: unknown): {
   success: false;
   error: {
@@ -161,7 +118,11 @@ export function formatErrorResponse(error: unknown): {
   let message = "An unexpected error occurred";
   let details: unknown;
 
-  if (error instanceof ValidationError) {
+  if (error instanceof ApiError) {
+    code = error.code;
+    message = error.message;
+    details = error.details;
+  } else if (error instanceof ValidationError) {
     code = "VALIDATION_ERROR";
     message = "Validation failed";
     details = error.details;
@@ -179,7 +140,6 @@ export function formatErrorResponse(error: unknown): {
     message = error.message;
   } else if (error instanceof Error) {
     message = getSafeErrorMessage(error);
-    // Classify based on message content
     if (message.includes("Validation")) code = "VALIDATION_ERROR";
     else if (message.includes("not found")) code = "NOT_FOUND";
     else if (message.includes("permission")) code = "FORBIDDEN";
@@ -198,36 +158,27 @@ export function formatErrorResponse(error: unknown): {
   };
 }
 
-/**
- * Success response formatter (for consistency)
- */
-export function formatSuccessResponse<T>(data: T) {
+export function formatSuccessResponse<T>(data: T): { success: true; data: T } {
   return {
     success: true,
     data,
   };
 }
 
-/**
- * Asserts that a condition is true, throws error if not
- */
 export function assert(
   condition: boolean,
   errorClass: new (msg: string) => Error,
-  message: string
+  message: string,
 ): asserts condition {
   if (!condition) {
     throw new errorClass(message);
   }
 }
 
-/**
- * Null coalescing helper for database operations
- */
 export function requireValue<T>(
   value: T | null | undefined,
   resource: string,
-  id?: string
+  id?: string,
 ): T {
   if (value === null || value === undefined) {
     throw new NotFoundError(resource, id);

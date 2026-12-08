@@ -1,50 +1,46 @@
-import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { Home, ArrowLeft } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
+import { ArrowLeft, BookOpen } from "lucide-react";
 
 export default function NotFound() {
-  const { language } = useAppStore();
   return (
-    <div className="min-h-screen flex items-center justify-center px-6 relative">
-      <div className="absolute inset-0 bg-mesh" />
-      <motion.div
-        initial={{ opacity: 0, y: 30 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="relative text-center max-w-md"
-      >
-        <div className="font-display font-extrabold text-[120px] leading-none text-foreground/5 select-none mb-2">
+    <main
+      className="flex min-h-[100dvh] w-full min-w-0 max-w-full items-center justify-center bg-background px-4 py-12 text-foreground"
+      style={{
+        paddingTop: "max(3rem, env(safe-area-inset-top))",
+        paddingBottom: "max(3rem, env(safe-area-inset-bottom))",
+        paddingInlineStart: "max(1rem, env(safe-area-inset-left))",
+        paddingInlineEnd: "max(1rem, env(safe-area-inset-right))",
+      }}
+    >
+      <div className="w-full min-w-0 max-w-md text-center">
+        <p
+          aria-hidden="true"
+          className="text-5xl font-medium leading-none tabular-nums text-muted-foreground"
+        >
           404
-        </div>
-        <div className="w-16 h-16 rounded-2xl bg-gradient-red flex items-center justify-center mx-auto mb-6 shadow-[0_0_40px_-5px_hsla(0,72%,51%,0.4)]">
-          <span className="text-white font-display font-bold text-2xl">?</span>
-        </div>
-        <h1 className="font-display font-extrabold text-2xl text-foreground mb-3">
-          {language === "fr" ? "Page introuvable" : "Page Not Found"}
-        </h1>
-        <p className="text-muted-foreground text-sm leading-relaxed mb-8">
-          {language === "fr"
-            ? "La page que vous recherchez n'existe pas ou a été déplacée."
-            : "The page you're looking for doesn't exist or has been moved."}
         </p>
-        <div className="flex items-center justify-center gap-3">
+        <h1 className="mt-4 text-2xl font-medium">Page not found</h1>
+        <p className="mt-3 text-base leading-relaxed text-muted-foreground">
+          The page you are looking for does not exist or has been moved.
+        </p>
+        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-red text-white font-display font-semibold text-sm hover:opacity-90 transition-all duration-200 hover:-translate-y-0.5"
+            className="inline-flex min-h-12 w-full touch-manipulation items-center justify-center gap-2 rounded-lg bg-primary px-4 text-base font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-auto"
           >
-            <Home className="w-4 h-4" />
-            {language === "fr" ? "Accueil" : "Go Home"}
+            <BookOpen aria-hidden="true" className="h-5 w-5 shrink-0" />
+            Go to library
           </Link>
           <button
+            type="button"
             onClick={() => window.history.back()}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-border text-muted-foreground font-display font-semibold text-sm hover:text-foreground hover:border-foreground/30 transition-all duration-200"
+            className="inline-flex min-h-12 w-full touch-manipulation items-center justify-center gap-2 rounded-lg border border-border px-4 text-base font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-auto"
           >
-            <ArrowLeft className="w-4 h-4" />
-            {language === "fr" ? "Retour" : "Go Back"}
+            <ArrowLeft aria-hidden="true" className="h-5 w-5 shrink-0" />
+            Go back
           </button>
         </div>
-      </motion.div>
-    </div>
+      </div>
+    </main>
   );
 }

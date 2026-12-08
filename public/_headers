@@ -1,0 +1,33 @@
+# EduSphere student portal — Cloudflare Pages response headers.
+# Security headers apply to every route. Caching is selected by request
+# URL path, and SPA rewrites serve the same HTML shell at /, /login,
+# /library, /doc/:id, /council and unknown client routes. The HTML shell
+# therefore gets no-store on /* (a cached shell can pin clients to a
+# stale bundle after a deploy); the more-specific /assets/* rule below
+# overrides it for fingerprinted build assets only.
+#
+# Cloudflare-only stack (CONTRACT v5): the API is same-origin Pages
+# Functions (/api/*), PDFs come only from those Functions (no R2 or
+# Supabase URLs reach the browser), so connect-src/img-src name no
+# external API origin anymore. The one external script/frame origin is
+# Cloudflare Turnstile (challenges.cloudflare.com), allowed so the
+# widget can load when TURNSTILE_SECRET / VITE_TURNSTILE_SITE_KEY are
+# set; when the bot check is off nothing requests it. Keeping the old
+# https://*.supabase.co allowances would have left an attacker-chosen
+# Supabase project as a ready-made exfiltration channel for any XSS,
+# and frame-src 'none' silently broke Turnstile while it was enabled.
+
+/*
+  Strict-Transport-Security: max-age=63072000; includeSubDomains; preload
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), browsing-topics=()
+  Cache-Control: no-store
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; connect-src 'self' https://challenges.cloudflare.com blob:; worker-src 'self' blob:; frame-src 'self' https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; manifest-src 'self'
+
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/index.html
+  Cache-Control: no-store

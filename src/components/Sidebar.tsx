@@ -1,481 +1,398 @@
-import { useState, useCallback, useEffect, useMemo, useRef } from "react";
-import { NavLink, useLocation } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
-  LayoutDashboard,
-  FileText,
+  BookOpen,
   GraduationCap,
-  Calendar,
-  CalendarClock,
-  Library,
-  User,
-  Globe,
   LogOut,
-  Moon,
   Menu,
-  Sun,
+  ShieldCheck,
   X,
-  Info,
-  ClipboardList,
-  ListTodo,
-  Printer,
-  ShieldAlert,
+  type LucideIcon,
 } from "lucide-react";
-import { useAppStore } from "@/store/appStore";
 import { useAuth } from "@/contexts/AuthContext";
-import { cn } from "@/lib/utils";
-
-// ── Types ────────────────────────────────────────────────────────────────────
+import { useAppStore } from "@/store/appStore";
+import type { Role } from "@/types/portal";
 
 interface NavItem {
   to: string;
   label: string;
-  labelFr: string;
-  icon: React.ReactNode;
-  /** Rendered in a red pill after the label. */
-  badge?: string;
+  icon: LucideIcon;
+  end?: boolean;
 }
 
-interface NavSection {
-  key: string;
-  title: string;
-  titleFr: string;
-  items: NavItem[];
+const ROLE_LABEL: Record<Role, string> = {
+  student: "Student",
+  council: "Council",
+  owner: "Owner",
+};
+
+const LINK_CLASSES =
+  "inline-flex min-h-12 w-full min-w-0 touch-manipulation items-center gap-3 rounded-lg px-3 text-base font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+const BUTTON_CLASSES =
+  "inline-flex min-h-12 w-full min-w-0 touch-manipulation items-center justify-center gap-2 rounded-lg border border-border bg-background px-4 text-base font-medium text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+const CLOSE_BUTTON_CLASSES =
+  "inline-flex min-h-12 min-w-12 shrink-0 touch-manipulation items-center justify-center rounded-lg text-foreground transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+
+function initialsFor(name: string): string {
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter((part) => part.length > 0);
+  const initials = parts
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+  return initials.length > 0 ? initials : "?";
 }
-
-const iconClass = "w-[18px] h-[18px]";
-
-// ── Component ────────────────────────────────────────────────────────────────
 
 export default function Sidebar() {
+  const { role, isStaff, fullName, email, signOut } = useAuth();
+  const sidebarOpen = useAppStore((state) => state.sidebarOpen);
+  const setSidebarOpen = useAppStore((state) => state.setSidebarOpen);
+  const navigate = useNavigate();
   const location = useLocation();
-  const { language, setLanguage, theme, setTheme } = useAppStore();
-  const {
-    isAdmin,
-    isAuthenticated,
-    isCommitteeAdmin,
-    isDoctor,
-    isOwner,
-    isVerifiedStudent,
-    profile,
-    signOut,
-  } = useAuth();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const mobileMenuRef = useRef<HTMLElement>(null);
-  const isFrUi = language === "fr";
-  const hasStudentWorkspace = isVerifiedStudent && profile?.role === "student";
 
-  const closeMobile = useCallback(() => setMobileOpen(false), []);
+  const panelRef = useRef<HTMLElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement | null>(null);
+  const wasOpenRef = useRef<boolean>(false);
+  const returnFocusRef = useRef<boolean>(false);
+  const signingOutRef = useRef<boolean>(false);
 
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [location.pathname]);
+  const closeDrawer = (returnFocus: boolean): void => {
+    returnFocusRef.current = returnFocus;
+    setSidebarOpen(false);
+  };
 
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const timer = window.setTimeout(() => {
-      mobileMenuRef.current?.querySelector<HTMLElement>("button, a, input, select, textarea, [tabindex]:not([tabindex='-1'])")?.focus();
-    }, 0);
-    return () => {
-      window.clearTimeout(timer);
-      document.body.style.overflow = previousOverflow;
-      menuButtonRef.current?.focus();
-    };
-  }, [mobileOpen]);
-
-  const handleDrawerKeyDown = useCallback((event: React.KeyboardEvent<HTMLElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      closeMobile();
+  async function handleSignOut(): Promise<void> {
+    if (signingOutRef.current) {
       return;
     }
-    if (event.key !== "Tab") return;
-    const focusable = Array.from(mobileMenuRef.current?.querySelectorAll<HTMLElement>("button:not([disabled]), a[href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])") ?? []);
-    if (focusable.length === 0) return;
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
+    signingOutRef.current = true;
+    setSidebarOpen(false);
+    try {
+      await signOut();
+    } finally {
+      signingOutRef.current = false;
+      navigate("/login", { replace: true });
     }
-  }, [closeMobile]);
+  }
 
-  const isActive = useCallback(
-    (to: string) => (to === "/" ? location.pathname === "/" : location.pathname.startsWith(to)),
-    [location.pathname],
-  );
+  // Close the mobile drawer whenever the route changes.
+  useEffect(() => {
+    setSidebarOpen(false);
+  }, [location.pathname, setSidebarOpen]);
 
-  // Navigation is derived from role, so a section only exists when the user can
-  // actually reach it — no disabled-looking dead links.
-  const sections = useMemo<NavSection[]>(() => {
-    const result: NavSection[] = [
-      {
-        key: "main",
-        title: "Main",
-        titleFr: "Principal",
-        items: [
-          { to: "/", label: "Dashboard", labelFr: "Tableau de Bord", icon: <LayoutDashboard className={iconClass} /> },
-          ...(hasStudentWorkspace ? [{ to: "/sessions", label: "Exam Archive", labelFr: "Archives d'Examens", icon: <FileText className={iconClass} /> }] : []),
-          { to: "/exams", label: "Entrance Exams", labelFr: "Concours", icon: <GraduationCap className={iconClass} /> },
-          { to: "/events", label: "Events", labelFr: "Évènements", icon: <Calendar className={iconClass} /> },
-          { to: "/about", label: "About Faculty", labelFr: "À Propos", icon: <Info className={iconClass} /> },
-        ],
-      },
-    ];
-
-    if (hasStudentWorkspace) {
-      result.push({
-        key: "academics",
-        title: "My Academics",
-        titleFr: "Ma Scolarité",
-        items: [
-          { to: "/schedule", label: "My Schedule", labelFr: "Mon Emploi du Temps", icon: <CalendarClock className={iconClass} /> },
-          { to: "/my-courses", label: "My Courses", labelFr: "Mes Cours", icon: <Library className={iconClass} /> },
-          { to: "/assignments", label: "Assignments", labelFr: "Devoirs", icon: <ListTodo className={iconClass} /> },
-        ],
-      });
-    }
-
-    const staffItems: NavItem[] = [];
-    if (isDoctor || isAdmin) {
-      staffItems.push({
-        to: "/doctor", label: "Doctor Workspace", labelFr: "Espace Docteur",
-        icon: <ClipboardList className={iconClass} />,
-      });
-    }
-    if (isCommitteeAdmin || isAdmin) {
-      staffItems.push({
-        to: "/print-desk", label: "Print Desk", labelFr: "Bureau d'Impression",
-        icon: <Printer className={iconClass} />,
-      });
-    }
-    if (staffItems.length > 0) {
-      result.push({ key: "staff", title: "Workspace", titleFr: "Espace de Travail", items: staffItems });
-    }
-
-    result.push(isAuthenticated
-      ? {
-          key: "personal",
-          title: "Personal",
-          titleFr: "Personnel",
-          items: [{ to: "/profile", label: "My Profile", labelFr: "Mon Profil", icon: <User className={iconClass} /> }],
-        }
-      : {
-          key: "access",
-          title: "Access",
-          titleFr: "Accès",
-          items: [{ to: "/auth", label: "Sign in", labelFr: "Se connecter", icon: <User className={iconClass} /> }],
-        });
-
-    if (isAdmin) {
-      const adminItems: NavItem[] = [
-        { to: "/admin", label: "Admin Dashboard", labelFr: "Tableau Admin", icon: <LayoutDashboard className={iconClass} /> },
-      ];
-      if (isOwner) {
-        adminItems.push({
-          to: "/owner", label: "Owner Console", labelFr: "Console Propriétaire",
-          icon: <ShieldAlert className={iconClass} />, badge: "ALL",
-        });
+  useEffect(() => {
+    if (!sidebarOpen) {
+      if (wasOpenRef.current && returnFocusRef.current) {
+        menuButtonRef.current?.focus({ preventScroll: true });
       }
-      result.push({ key: "administration", title: "Administration", titleFr: "Administration", items: adminItems });
+      wasOpenRef.current = false;
+      returnFocusRef.current = false;
+      return undefined;
     }
 
-    return result;
-  }, [hasStudentWorkspace, isAdmin, isAuthenticated, isCommitteeAdmin, isDoctor, isOwner]);
+    wasOpenRef.current = true;
 
-  const userInitials = profile?.full_name?.trim().slice(0, 1).toUpperCase() ?? "G";
-  const userName = profile?.full_name?.trim() || (language === "fr" ? "Invité" : "Guest");
-  const roleLabel = isOwner
-    ? language === "fr" ? "Propriétaire" : "Owner"
-    : isAdmin
-      ? language === "fr" ? "Administrateur" : "Administrator"
-      : isCommitteeAdmin
-        ? language === "fr" ? "Admin comité" : "Committee admin"
-        : isDoctor
-          ? language === "fr" ? "Docteur" : "Doctor"
-          : isVerifiedStudent
-            ? language === "fr" ? "Étudiant vérifié" : "Verified student"
-            : language === "fr" ? "Se connecter" : "Sign in";
+    const focusFrame = window.requestAnimationFrame(() => {
+      closeButtonRef.current?.focus({ preventScroll: true });
+    });
 
-  // ── Shared content ─────────────────────────────────────────────────────────
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        returnFocusRef.current = true;
+        setSidebarOpen(false);
+        return;
+      }
 
-  const SidebarContent = () => (
-    <div
-      className="flex flex-col h-full"
-      style={{ background: "hsl(var(--sidebar-background))" }}
-    >
-      {/* Logo */}
-      <div className="px-5 pt-6 pb-5">
-        <div className="flex items-center gap-3">
-          <img
-            src="/logo.svg"
-            alt=""
-            aria-hidden="true"
-            className="w-9 h-9 shrink-0 rounded-lg bg-white p-0.5"
-          />
-          <div className="leading-tight">
-            <p className="font-display font-extrabold text-[15px] text-foreground tracking-tight">
-              EduSphere
-            </p>
-            <p className="font-display font-medium text-[11px] text-muted-foreground tracking-[0.14em] uppercase">
-              StudentHub
-            </p>
-          </div>
-        </div>
-      </div>
+      if (event.key !== "Tab") {
+        return;
+      }
 
-      {/* Identity card */}
-      <div className="px-4 pb-5">
+      const panel = panelRef.current;
+      if (!panel) {
+        return;
+      }
+
+      const focusable = Array.from(
+        panel.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ),
+      ).filter((element) => !element.hasAttribute("disabled"));
+
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!first || !last) {
+        return;
+      }
+
+      const activeElement = document.activeElement;
+      if (!activeElement || !panel.contains(activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+        return;
+      }
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    const desktopQuery = window.matchMedia("(min-width: 1024px)");
+    const handleDesktopChange = (event: MediaQueryListEvent): void => {
+      if (event.matches) {
+        setSidebarOpen(false);
+      }
+    };
+
+    document.addEventListener("keydown", handleKeyDown, true);
+    desktopQuery.addEventListener("change", handleDesktopChange);
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      document.removeEventListener("keydown", handleKeyDown, true);
+      desktopQuery.removeEventListener("change", handleDesktopChange);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [setSidebarOpen, sidebarOpen]);
+
+  const displayName = fullName?.trim() ? fullName : email ?? "Signed in";
+  const roleLabel = role ? ROLE_LABEL[role] : null;
+
+  const navItems: NavItem[] = [
+    { to: "/library", label: "Library", icon: BookOpen, end: true },
+    ...(isStaff
+      ? [{ to: "/council", label: "Council", icon: ShieldCheck } as NavItem]
+      : []),
+  ];
+
+  function renderPrimaryNav(): ReactNode {
+    return navItems.map((item) => {
+      const Icon = item.icon;
+      return (
         <NavLink
-          to={isAuthenticated ? "/profile" : "/auth"}
-          onClick={closeMobile}
-          className="surface-interactive flex items-center gap-3 px-3 py-2.5"
+          key={item.to}
+          to={item.to}
+          end={item.end ?? false}
+          onClick={() => setSidebarOpen(false)}
+          className={({ isActive }) =>
+            `${LINK_CLASSES} ${
+              isActive
+                ? "bg-primary/10 text-primary"
+                : "text-muted-foreground hover:bg-muted hover:text-foreground"
+            }`
+          }
         >
-          <div
-            className={cn(
-              "w-8 h-8 rounded-full flex items-center justify-center shrink-0",
-              isOwner ? "bg-gradient-to-br from-red-300 to-red-600" : "bg-gradient-red",
-            )}
-          >
-            <span className="text-white text-xs font-bold font-display">{userInitials}</span>
-          </div>
-
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-foreground truncate font-display">{userName}</p>
-            <p className="text-[11px] text-muted-foreground truncate">{roleLabel}</p>
-          </div>
+          <Icon aria-hidden="true" className="h-5 w-5 shrink-0" />
+          <span className="min-w-0 truncate">{item.label}</span>
         </NavLink>
-      </div>
+      );
+    });
+  }
 
-      {/* Navigation */}
-      <nav className="flex-1 px-3 space-y-6 overflow-y-auto pb-2" aria-label="Main">
-        {sections.map((section) => (
-          <div key={section.key}>
-            <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-muted-foreground/70 select-none font-display">
-              {language === "fr" ? section.titleFr : section.title}
-            </p>
-
-            <ul className="space-y-0.5">
-              {section.items.map((item) => {
-                const active = isActive(item.to);
-
-                return (
-                  <li key={item.to}>
-                    <NavLink
-                      to={item.to}
-                      onClick={closeMobile}
-                      className={cn(
-                        "relative flex min-h-[44px] items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors duration-200 group",
-                        active
-                          ? "text-foreground"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted",
-                      )}
-                      aria-current={active ? "page" : undefined}
-                    >
-                      {active && (
-                        <>
-                          <motion.span
-                            layoutId="sidebar-active-indicator"
-                            className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-r-full bg-primary"
-                            transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                          />
-                          <motion.span
-                            layoutId="sidebar-active-bg"
-                            className="absolute inset-0 rounded-lg bg-primary/[0.09]"
-                            transition={{ type: "spring", stiffness: 350, damping: 30 }}
-                          />
-                        </>
-                      )}
-
-                      <span
-                        className={cn(
-                          "relative z-10 transition-colors duration-200",
-                          active ? "text-primary" : "text-muted-foreground group-hover:text-foreground",
-                        )}
-                      >
-                        {item.icon}
-                      </span>
-
-                      <span
-                        className={cn(
-                          "relative z-10 font-display font-semibold text-sm flex-1",
-                          active && "text-primary",
-                        )}
-                      >
-                        {language === "fr" ? item.labelFr : item.label}
-                      </span>
-
-                      {item.badge && (
-                        <span className="relative z-10 px-1.5 py-0.5 rounded-md bg-red-500/15 text-red-400 text-[9px] font-bold tracking-wide">
-                          {item.badge}
-                        </span>
-                      )}
-                    </NavLink>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        ))}
-      </nav>
-
-      {/* Footer */}
-      <div className="mt-auto px-4 py-4 border-t border-border space-y-3">
-        {/* Interface language only. A student's course track (the language
-            their courses are taught in) is set by the university and is not
-            affected by this toggle. */}
-        <div className="flex items-center gap-3 px-1">
-          <Globe className="w-[18px] h-[18px] text-muted-foreground shrink-0" />
-          <div
-            className="flex items-center gap-0.5 surface p-0.5"
-            role="group"
-            aria-label={isFrUi ? "Langue de l'interface" : "Interface language"}
+  function renderUserSummary(): ReactNode {
+    return (
+      <div className="flex min-w-0 items-center gap-3">
+        <span
+          aria-hidden="true"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-medium text-primary-foreground"
+        >
+          {initialsFor(displayName)}
+        </span>
+        <span className="min-w-0 flex-1 text-start">
+          <span
+            dir="auto"
+            title={displayName}
+            className="block truncate text-base font-medium text-foreground"
           >
-            <button
-              type="button"
-              onClick={() => setLanguage("fr")}
-              className={cn(
-                "min-h-[44px] px-3 py-1 rounded-md text-xs font-display font-bold transition-all duration-200",
-                language === "fr"
-                  ? "bg-gradient-red text-white"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              aria-pressed={language === "fr"}
+            {displayName}
+          </span>
+          {email ? (
+            <span
+              dir="auto"
+              title={email}
+              className="block truncate text-sm text-muted-foreground"
             >
-              FR
-            </button>
-            <button
-              type="button"
-              onClick={() => setLanguage("en")}
-              className={cn(
-                "min-h-[44px] px-3 py-1 rounded-md text-xs font-display font-bold transition-all duration-200",
-                language === "en"
-                  ? "bg-gradient-green text-white"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              aria-pressed={language === "en"}
-            >
-              EN
-            </button>
-          </div>
-        </div>
-
-        <div className="px-1">
-          <p className="mb-2 text-xs text-muted-foreground">{language === "fr" ? "Apparence" : "Appearance"}</p>
-          <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label={language === "fr" ? "Apparence" : "Appearance"}>
-            <button type="button" onClick={() => setTheme("dark")} aria-pressed={theme === "dark"} className={cn("min-h-[44px] rounded-md px-2 text-xs font-semibold transition-colors", theme === "dark" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:bg-background/60 hover:text-foreground")}>
-              <Moon className="mr-1 inline h-3.5 w-3.5" />{language === "fr" ? "Sombre" : "Dark"}
-            </button>
-            <button type="button" onClick={() => setTheme("light")} aria-pressed={theme === "light"} className={cn("min-h-[44px] rounded-md px-2 text-xs font-semibold transition-colors", theme === "light" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:bg-background/60 hover:text-foreground")}>
-              <Sun className="mr-1 inline h-3.5 w-3.5" />{language === "fr" ? "Contraste" : "Contrast"}
-            </button>
-          </div>
-        </div>
-
-        {isAuthenticated && (
-          <button
-            type="button"
-            onClick={async () => {
-              await signOut();
-              closeMobile();
-              window.location.href = "/auth";
-            }}
-            className="flex min-h-[44px] items-center gap-3 w-full px-3 py-2 rounded-lg text-sm text-muted-foreground hover:bg-muted hover:text-destructive transition-colors duration-200"
-          >
-            <LogOut className={iconClass} />
-            <span className="font-display font-semibold text-sm">
-              {language === "fr" ? "Déconnexion" : "Sign Out"}
+              {email}
             </span>
-          </button>
-        )}
+          ) : null}
+          {roleLabel ? (
+            <span className="mt-1 block text-xs text-muted-foreground">
+              {roleLabel}
+            </span>
+          ) : null}
+        </span>
       </div>
-    </div>
-  );
+    );
+  }
 
-  // ── Render ─────────────────────────────────────────────────────────────────
+  function renderSignOutButton(): ReactNode {
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          void handleSignOut();
+        }}
+        className={BUTTON_CLASSES}
+      >
+        <LogOut aria-hidden="true" className="h-5 w-5 shrink-0" />
+        Sign out
+      </button>
+    );
+  }
+
+  const brand = (
+    <Link
+      to="/library"
+      aria-label="EduSphere Student Portal home"
+      onClick={() => setSidebarOpen(false)}
+      className="inline-flex min-h-11 min-w-0 flex-1 touch-manipulation items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    >
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <GraduationCap aria-hidden="true" className="h-5 w-5" />
+      </span>
+      <span className="min-w-0 leading-tight">
+        <span
+          title="EduSphere"
+          className="block truncate font-display text-base font-medium text-foreground"
+        >
+          EduSphere
+        </span>
+        <span
+          title="Student Portal"
+          className="block truncate text-xs text-muted-foreground"
+        >
+          Student Portal
+        </span>
+      </span>
+    </Link>
+  );
 
   return (
     <>
       <aside
-        className="hidden lg:flex flex-col fixed left-0 top-0 h-full w-[var(--sidebar-w)] border-r border-border z-40"
-        aria-label="Main navigation"
+        aria-label="Primary sidebar"
+        className="fixed inset-y-0 start-0 z-40 hidden w-64 flex-col border-e border-border bg-card text-card-foreground lg:flex"
       >
-        <SidebarContent />
+        <div className="border-b border-border px-4 py-4">{brand}</div>
+        <nav aria-label="Primary" className="flex-1 space-y-1 px-3 py-4">
+          {renderPrimaryNav()}
+        </nav>
+        <div className="space-y-4 border-t border-border px-4 py-4">
+          {renderUserSummary()}
+          {renderSignOutButton()}
+        </div>
       </aside>
 
-      <div className="lg:hidden fixed top-0 left-0 right-0 h-14 glass border-b border-border z-40 flex items-center px-4 gap-3">
-        <button
-          type="button"
-          onClick={() => setMobileOpen(true)}
-          ref={menuButtonRef}
-          className="min-h-[44px] min-w-[44px] p-2 rounded-lg hover:bg-muted transition-colors duration-200"
-          aria-label={language === "fr" ? "Ouvrir le menu" : "Open navigation menu"}
-          aria-expanded={mobileOpen}
-          aria-controls="mobile-navigation"
-        >
-          <Menu className="w-5 h-5 text-foreground" />
-        </button>
-
-        <div className="flex items-center gap-2.5">
-          <img src="/logo.svg" alt="" aria-hidden="true" className="w-7 h-7 rounded-md bg-white p-0.5" />
-          <span className="font-display font-bold text-sm text-foreground">EduSphere</span>
+      <header
+        className="sticky top-0 z-40 border-b border-border bg-card text-card-foreground lg:hidden"
+        style={{
+          paddingTop: "env(safe-area-inset-top)",
+          paddingInlineStart: "env(safe-area-inset-left)",
+          paddingInlineEnd: "env(safe-area-inset-right)",
+        }}
+      >
+        <div className="flex min-w-0 items-center justify-between gap-3 ps-4 pe-4 py-2">
+          {brand}
+          <button
+            ref={menuButtonRef}
+            type="button"
+            aria-expanded={sidebarOpen}
+            aria-controls="mobile-navigation-drawer"
+            aria-label={sidebarOpen ? "Close navigation" : "Open navigation"}
+            onClick={() =>
+              sidebarOpen ? closeDrawer(true) : setSidebarOpen(true)
+            }
+            className={CLOSE_BUTTON_CLASSES}
+          >
+            {sidebarOpen ? (
+              <X aria-hidden="true" className="h-5 w-5" />
+            ) : (
+              <Menu aria-hidden="true" className="h-5 w-5" />
+            )}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          className="ml-auto min-h-[44px] min-w-[44px] p-2 rounded-lg hover:bg-muted transition-colors"
-          aria-label={theme === "dark" ? "Switch to high-contrast mode" : "Switch to dark mode"}
-        >
-          {theme === "dark" ? <Sun className="w-5 h-5 text-foreground" /> : <Moon className="w-5 h-5 text-foreground" />}
-        </button>
-      </div>
+      </header>
 
-      <AnimatePresence>
-        {mobileOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              onClick={closeMobile}
-              className="lg:hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-50"
-              aria-hidden="true"
-            />
-
-            <motion.aside
-              ref={mobileMenuRef}
-              initial={{ x: -300 }}
-              animate={{ x: 0 }}
-              exit={{ x: -300 }}
-              transition={{ type: "spring", damping: 32, stiffness: 320 }}
-              id="mobile-navigation"
-              className="lg:hidden fixed left-0 top-0 h-full w-[288px] border-r border-border z-50 shadow-2xl shadow-black/60"
-              role="dialog"
-              aria-modal="true"
-              aria-label={language === "fr" ? "Menu de navigation" : "Navigation menu"}
-              onKeyDown={handleDrawerKeyDown}
+      {sidebarOpen ? (
+        <div className="fixed inset-0 z-50 lg:hidden">
+          <div
+            aria-hidden="true"
+            onClick={() => closeDrawer(false)}
+            className="animate-fade-in absolute inset-0 bg-background/80"
+          />
+          <aside
+            ref={panelRef}
+            id="mobile-navigation-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation"
+            className="animate-drawer-in absolute inset-y-0 start-0 flex h-[100dvh] w-[min(85vw,320px)] max-w-[320px] flex-col border-e border-border bg-card text-card-foreground"
+          >
+            <div
+              className="flex min-w-0 items-center justify-between gap-2 border-b border-border ps-4 pe-4 pb-3"
+              style={{
+                paddingTop: "max(0.75rem, env(safe-area-inset-top))",
+                paddingInlineStart: "max(1rem, env(safe-area-inset-left))",
+                paddingInlineEnd: "max(1rem, env(safe-area-inset-right))",
+              }}
             >
+              {brand}
               <button
+                ref={closeButtonRef}
                 type="button"
-                onClick={closeMobile}
-                className="absolute top-3 right-3 min-h-[44px] min-w-[44px] p-2 rounded-lg hover:bg-muted transition-colors duration-200 z-10"
-                aria-label={language === "fr" ? "Fermer le menu" : "Close navigation menu"}
+                aria-label="Close navigation"
+                onClick={() => closeDrawer(true)}
+                className={CLOSE_BUTTON_CLASSES}
               >
-                <X className="w-5 h-5 text-muted-foreground" />
+                <X aria-hidden="true" className="h-5 w-5" />
               </button>
+            </div>
 
-              <SidebarContent />
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+            <div
+              className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+              style={{
+                paddingBottom: "max(1rem, env(safe-area-inset-bottom))",
+              }}
+            >
+              <nav
+                aria-label="Primary"
+                className="flex-1 space-y-1 ps-3 pe-3 py-4"
+                style={{
+                  paddingInlineStart: "max(0.75rem, env(safe-area-inset-left))",
+                  paddingInlineEnd: "max(0.75rem, env(safe-area-inset-right))",
+                }}
+              >
+                {renderPrimaryNav()}
+              </nav>
+              <div
+                className="space-y-4 border-t border-border ps-4 pe-4 py-4"
+                style={{
+                  paddingInlineStart: "max(1rem, env(safe-area-inset-left))",
+                  paddingInlineEnd: "max(1rem, env(safe-area-inset-right))",
+                }}
+              >
+                {renderUserSummary()}
+                {renderSignOutButton()}
+              </div>
+            </div>
+          </aside>
+        </div>
+      ) : null}
     </>
   );
 }

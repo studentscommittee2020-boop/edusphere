@@ -1,0 +1,25 @@
+# Local development variables for `wrangler pages dev`.
+# Copy to .dev.vars (gitignored, never commit real values):
+#   cp .dev.vars.example .dev.vars
+# Generate the two secrets with 32 random bytes each, e.g.:
+#   openssl rand -base64 32
+# SESSION_SECRET signs/hashes the HttpOnly session cookie server-side;
+# ACCESS_CODE_PEPPER keys the access-code HMAC lookup. Both are required
+# by the Pages Functions; losing ACCESS_CODE_PEPPER invalidates every
+# issued access code, so back it up somewhere safe outside git.
+
+SESSION_SECRET=replace-with-base64-of-32-random-bytes
+ACCESS_CODE_PEPPER=replace-with-base64-of-32-random-bytes
+
+# Optional: enables the Cloudflare Turnstile bot check on sign-in when
+# set (leave empty to disable; the login widget also stays hidden until
+# VITE_TURNSTILE_SITE_KEY is set at build time).
+TURNSTILE_SECRET=
+
+# local | production — the dev command default is local.
+ENVIRONMENT=local
+
+# Bootstrap only (read by scripts/bootstrap-owner.mjs, never by the
+# deployed Functions): the hidden owner account created once by script.
+# OWNER_EMAIL=owner@example.com
+# OWNER_PASSWORD_HASH=
