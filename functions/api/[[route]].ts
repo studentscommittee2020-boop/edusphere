@@ -18,9 +18,10 @@ import { handle as staffDocuments } from '../_lib/routes/staffDocuments';
 import { handle as staffReissue } from '../_lib/routes/staffReissue';
 import { handle as staffPeople } from '../_lib/routes/staffPeople';
 import { handle as staffInsights } from '../_lib/routes/staffInsights';
+import { handle as staffStorage } from '../_lib/routes/staffStorage';
 
 const HANDLERS: readonly RouteHandler[] = [
-  auth, track, terms, documents, staffDocuments, staffReissue, staffPeople, staffInsights,
+  auth, track, terms, documents, staffDocuments, staffReissue, staffPeople, staffInsights, staffStorage,
 ];
 
 type KnownRoute = { parts: readonly string[]; methods: readonly string[] };
@@ -54,6 +55,15 @@ const KNOWN_ROUTES: readonly KnownRoute[] = [
   { parts: ['staff', 'devices', '*'], methods: ['GET'] },
   { parts: ['staff', 'abuse-flags'], methods: ['GET'] },
   { parts: ['staff', 'pay-guard'], methods: ['GET'] },
+  { parts: ['staff', 'storage'], methods: ['GET'] },
+  { parts: ['staff', 'storage', 'review'], methods: ['GET'] },
+  { parts: ['staff', 'storage', 'uploads'], methods: ['POST'] },
+  { parts: ['staff', 'storage', 'uploads', '*'], methods: ['POST'] },
+  { parts: ['staff', 'storage', '*'], methods: ['GET', 'POST', 'DELETE'] },
+  { parts: ['staff', 'storage', '*', 'download'], methods: ['GET'] },
+  { parts: ['staff', 'storage', '*', 'links'], methods: ['POST'] },
+  { parts: ['staff', 'storage', '*', 'links', '*'], methods: ['DELETE'] },
+  { parts: ['staff', 'storage', '*', 'links', '*', 'reviewed'], methods: ['POST'] },
   { parts: ['staff', 'error-summary'], methods: ['GET'] },
   { parts: ['owner', 'council'], methods: ['POST'] },
   { parts: ['owner', 'council', '*'], methods: ['DELETE'] },

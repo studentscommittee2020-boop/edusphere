@@ -127,4 +127,14 @@ describe('pay guard', () => {
     const ok = await getPayGuardStatus(makeEnv(idle).env);
     expect(ok.state).toBe('ok');
   });
+  it('staff storage ignores the daily caps and only checks total storage', async () => {
+    const busy = makeEnv({ ...idle, uploads: 5000, uploadBytes: 50 * GIB, opens: 100_000 }).env;
+    expect(await status(assertPayGuard(busy, 'storage', 200 * 1024 * 1024))).toBeNull();
+    const nearlyFull = makeEnv({ ...idle, storage: 8 * GIB - 100 }).env;
+    expect(await status(assertPayGuard(nearlyFull, 'storage', 200))).toBe(503);
+    const locked = makeEnv(idle, { PAY_GUARD_LOCK: '1' }).env;
+    expect(await status(assertPayGuard(locked, 'storage', 1))).toBe(503);
+    const raised = makeEnv({ ...idle, storage: 12 * GIB }, { PAY_GUARD_MAX_STORAGE_GB: '40' }).env;
+    expect(await status(assertPayGuard(raised, 'storage', 1_000_000))).toBeNull();
+  });
 });

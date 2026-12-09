@@ -12,6 +12,9 @@
  *   - opening a document (one R2 read per open), and
  *   - uploading a document (one R2 write, adds storage).
  *
+ * Staff storage uploads (books, course files) count against the same
+ * storage ceiling but have no per-account or daily caps.
+ *
  * Usage is derived from rows the portal already stores (document_views
  * and documents), read in ONE D1 batch and cached per isolate for a
  * short time, so the guard costs a handful of indexed reads a minute,
@@ -60,6 +63,8 @@ export const OPEN_BLOCKED_MESSAGE =
   'The library is very busy right now. Please try again later.';
 export const UPLOAD_BLOCKED_MESSAGE =
   'Uploads are paused to protect the storage limits. Try again tomorrow.';
+export const STORAGE_FULL_MESSAGE =
+  'Storage is full. Raise the storage ceiling (PAY_GUARD_MAX_STORAGE_GB) or delete files first.';
 export const LOCKED_MESSAGE =
   'The library is temporarily unavailable. Please try again later.';
 
@@ -107,7 +112,10 @@ async function loadUsage(env: Env, nowMs: number): Promise<PayGuardUsage> {
     env.DB.prepare(
       'SELECT COUNT(*) AS n, COALESCE(SUM(file_size), 0) AS bytes FROM documents WHERE created_at >= ?',
     ).bind(since),
-    env.DB.prepare('SELECT COALESCE(SUM(file_size), 0) AS bytes FROM documents'),
+    env.DB.prepare(
+      'SELECT (SELECT COALESCE(SUM(file_size), 0) FROM documents) + ' +
+        '(SELECT COALESCE(SUM(size), 0) FROM storage_versions WHERE purged_at IS NULL) AS bytes',
+    ),
   ]);
   const opens = (results[0]?.results?.[0] ?? {}) as Record<string, unknown>;
   const uploads = (results[1]?.results?.[0] ?? {}) as Record<string, unknown>;
@@ -150,7 +158,7 @@ function pct(value: number, limit: number): number {
  */
 export async function assertPayGuard(
   env: Env,
-  kind: 'open' | 'upload',
+  kind: 'open' | 'upload' | 'storage',
   incomingBytes = 0,
 ): Promise<void> {
   const limits = readLimits(env);
@@ -160,6 +168,15 @@ export async function assertPayGuard(
   if (kind === 'open') {
     if (usage.opensToday >= limits.maxOpensPerDay) fail(503, OPEN_BLOCKED_MESSAGE, 'pay_guard_opens');
     usage.opensToday += 1; // keep the cached figure honest between refreshes
+    return;
+  }
+  if (kind === 'storage') {
+    // Staff storage has no per-account or daily caps: only the total
+    // storage ceiling (and the manual lock above) applies.
+    if (usage.storageBytes + incomingBytes > limits.maxStorageBytes) {
+      fail(503, STORAGE_FULL_MESSAGE, 'pay_guard_storage');
+    }
+    usage.storageBytes += incomingBytes;
     return;
   }
   if (

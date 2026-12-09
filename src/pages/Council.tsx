@@ -4,6 +4,7 @@ import {
   Activity as ActivityIcon,
   Bell,
   BookOpen,
+  HardDrive,
   ClipboardList,
   FileText,
   KeyRound,
@@ -18,6 +19,7 @@ import AlertsPanel from "@/components/council/AlertsPanel";
 import CouncilAccountsPanel from "@/components/council/CouncilAccountsPanel";
 import FilesPanel from "@/components/council/FilesPanel";
 import OverviewPanel from "@/components/council/OverviewPanel";
+import StorageHub from "@/components/council/StorageHub";
 import StudentActivityDrawer from "@/components/council/StudentActivityDrawer";
 import StudentsPanel from "@/components/council/StudentsPanel";
 import Library, { type LibrarySection } from "@/pages/Library";
@@ -27,6 +29,7 @@ import { cn } from "@/lib/utils";
 type TabId =
   | "overview"
   | "files"
+  | "storage"
   | "students"
   | "activity"
   | "alerts"
@@ -58,6 +61,7 @@ interface SelectedStudent {
 const TABS: TabDef[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "files", label: "Files", icon: FileText },
+  { id: "storage", label: "Storage", icon: HardDrive },
   { id: "students", label: "Students", icon: Users },
   { id: "activity", label: "Activity", icon: ActivityIcon },
   { id: "alerts", label: "Alerts", icon: Bell },
@@ -157,6 +161,7 @@ export default function Council() {
       />
     ),
     files: <FilesPanel />,
+    storage: <StorageHub />,
     students: <StudentsPanel onOpenStudent={handleOpenStudent} />,
     activity: <ActivityPanel hideOwnerRows={!isOwner} />,
     alerts: <AlertsPanel />,
