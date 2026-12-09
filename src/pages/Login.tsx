@@ -14,7 +14,6 @@ import {
   KeyRound,
   Loader2,
   Mail,
-  ShieldCheck,
   User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -744,16 +743,6 @@ export default function Login() {
             </form>
 
             <div className="mt-5 space-y-4 border-t border-border pt-5 sm:mt-7">
-              <div className="flex min-w-0 items-start gap-2.5 text-start">
-                <ShieldCheck
-                  className="mt-0.5 h-[18px] w-[18px] shrink-0 text-muted-foreground"
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-                <p className="min-w-0 break-words text-base leading-6 text-muted-foreground">
-                  Your access code is provided when you subscribe. Lost it? Contact support.
-                </p>
-              </div>
               <p className="text-center">
                 <Link
                   to="/privacy"
