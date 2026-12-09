@@ -19,6 +19,7 @@ import { deviceFromRequest } from "../device";
 import { logActivity } from "../activity";
 import { consumeGrant, recentDistinctDocs, tryIssueGrant } from "../grants";
 import { stampPdf } from "../stamp";
+import { assertPayGuard } from "../payGuard";
 
 /**
  * Document delivery (grant + open) and library listing:
@@ -413,6 +414,9 @@ async function handleOpen(env: Env, req: Request, caller: Caller): Promise<Respo
   const documentId = documentIdRaw;
   const grantId = grantIdRaw;
   const device = deviceFromRequest(req);
+
+  // Pay guard: refuse before any R2 read once a daily ceiling is hit.
+  await assertPayGuard(env, "open");
 
   // Re-check the hourly quota before consuming the grant so a burst
   // of grants minted earlier cannot be spent past the cap; the

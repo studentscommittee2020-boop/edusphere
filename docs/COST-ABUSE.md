@@ -38,3 +38,14 @@ Sources: `docs/research/cost/c1_r2.md`, `c2_workers.md`, `c3_d1.md`, `c4_protect
 
 ## When to upgrade to the $5 Workers plan
 Legitimate traffic from about 2,000 active students could itself approach 100,000 API requests a day. If requests reach about 60,000 a day, upgrade and set a Workers spending limit and the alerts above. Paid removes the daily request cap but bills per request and CPU, so the alerts and the spending limit matter.
+
+## Pay guard (automatic circuit breaker)
+`functions/_lib/payGuard.ts` keeps the portal inside the free tiers. On the free plan only R2 can ever bill, so the guard refuses the two actions that touch R2 once a conservative ceiling is reached (answer: 503, nothing is charged):
+
+| Action | Default ceiling | Free tier it protects |
+|---|---|---|
+| Open a document (one R2 read) | 60,000 a day | 10 M reads a month |
+| Upload a document (one R2 write) | 300 files and 3 GiB a day | 1 M writes a month |
+| Total library storage | 8 GiB | 10 GB |
+
+Usage comes from rows the portal already stores (`document_views`, `documents`), read in one D1 batch and cached 30 seconds per isolate: no extra writes. Each ceiling can be changed with a Pages variable (`PAY_GUARD_MAX_OPENS_PER_DAY`, `PAY_GUARD_MAX_UPLOADS_PER_DAY`, `PAY_GUARD_MAX_UPLOAD_GB_PER_DAY`, `PAY_GUARD_MAX_STORAGE_GB`). Set `PAY_GUARD_LOCK=1` to freeze opens and uploads at once. Staff can read the live figures at `GET /api/staff/pay-guard` (state ok / warning at 80 % / locked at 100 %). Requests per day on Pages Functions are not counted by the guard: that limit only stops the site until 00:00 UTC, it never bills.

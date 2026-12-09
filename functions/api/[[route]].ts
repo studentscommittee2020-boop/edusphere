@@ -53,6 +53,7 @@ const KNOWN_ROUTES: readonly KnownRoute[] = [
   { parts: ['staff', 'activity'], methods: ['GET'] },
   { parts: ['staff', 'devices', '*'], methods: ['GET'] },
   { parts: ['staff', 'abuse-flags'], methods: ['GET'] },
+  { parts: ['staff', 'pay-guard'], methods: ['GET'] },
   { parts: ['staff', 'error-summary'], methods: ['GET'] },
   { parts: ['owner', 'council'], methods: ['POST'] },
   { parts: ['owner', 'council', '*'], methods: ['DELETE'] },

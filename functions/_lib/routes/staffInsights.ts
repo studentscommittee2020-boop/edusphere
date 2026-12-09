@@ -2,6 +2,7 @@ import type { Env, RouteHandler } from '../env';
 import { fail, json } from '../http';
 import { ownerHiddenActivitySql, ownerHiddenSql } from '../activity';
 import { requireCaller } from '../auth';
+import { getPayGuardStatus } from '../payGuard';
 import { isUuid, likeEscape } from '../validate';
 import type {
   ActivityEvent,
@@ -616,7 +617,7 @@ function isInsightsPath(segments: readonly string[]): boolean {
     return false;
   }
   if (segments.length === 2) {
-    return ['stats', 'activity', 'abuse-flags', 'error-summary'].includes(segments[1] ?? '');
+    return ['stats', 'activity', 'abuse-flags', 'error-summary', 'pay-guard'].includes(segments[1] ?? '');
   }
   return segments.length === 3 && segments[1] === 'devices';
 }
@@ -634,6 +635,9 @@ export const handle: RouteHandler = async ({ env, req, url, segments }) => {
   const route = segs[1] ?? '';
   if (route === 'stats') {
     return json(200, await getPortalStats(env, isOwner));
+  }
+  if (route === 'pay-guard') {
+    return json(200, await getPayGuardStatus(env));
   }
   if (route === 'activity') {
     return json(200, await listActivity(env, isOwner, url));

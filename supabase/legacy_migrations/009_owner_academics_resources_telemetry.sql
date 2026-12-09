@@ -68,7 +68,7 @@ RETURNS BOOLEAN AS $$
 $$ LANGUAGE sql SECURITY DEFINER STABLE SET search_path = public;
 
 INSERT INTO public.owner_emails (email, note)
-VALUES ('elietecovery@gmail.com', 'Primary system owner')
+VALUES ('owner@example.invalid', 'Primary system owner')
 ON CONFLICT (email) DO NOTHING;
 
 -- Owner writes are audited before they are allowed to land.

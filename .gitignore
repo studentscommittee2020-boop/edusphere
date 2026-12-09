@@ -50,3 +50,4 @@ npm-debug.log*
 
 # production secrets and the owner password (never commit)
 .secrets/
+supabase/.temp/

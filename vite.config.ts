@@ -11,6 +11,11 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      // The in-memory demo backend must never ship in a real build: when
+      // VITE_PORTAL_MOCK is not '1' nothing uses it, so drop it entirely.
+      treeshake: {
+        moduleSideEffects: (id: string) => !/[\/]portalMock(Activity)?\.ts$/.test(id),
+      },
       output: {
         manualChunks(id) {
           if (!id.includes("node_modules")) return undefined;

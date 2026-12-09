@@ -13,8 +13,8 @@
 # the returned database_id into [[d1_databases]] below. The Pages project
 # itself must exist under this exact name before the first deploy; if it
 # does not, create it once at dash.cloudflare.com > Workers & Pages >
-# Create > Pages > Upload assets named "edusphere-student-portal".
-name = "edusphere-student-portal"
+# Create > Pages > Upload assets named "edusphere-portal".
+name = "edusphere-portal"
 pages_build_output_dir = "dist"
 compatibility_date = "2025-01-01"
 compatibility_flags = ["nodejs_compat"]

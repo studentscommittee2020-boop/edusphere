@@ -16,6 +16,12 @@ export interface Env {
   ENVIRONMENT?: string;
   /** Kill switch for POST /api/track: the exact value '0' disables intake. */
   TRACK_ENABLED?: string;
+  /** Pay guard (see payGuard.ts): '1' freezes opens and uploads. */
+  PAY_GUARD_LOCK?: string;
+  PAY_GUARD_MAX_OPENS_PER_DAY?: string;
+  PAY_GUARD_MAX_UPLOADS_PER_DAY?: string;
+  PAY_GUARD_MAX_UPLOAD_GB_PER_DAY?: string;
+  PAY_GUARD_MAX_STORAGE_GB?: string;
 }
 
 export type Role = 'student' | 'council' | 'owner';

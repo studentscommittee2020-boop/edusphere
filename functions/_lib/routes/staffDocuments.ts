@@ -5,6 +5,7 @@ import { logActivity } from '../activity';
 import { deviceFromRequest } from '../device';
 import { cleanString, intInRange, isUuid, oneOf } from '../validate';
 import { uuid } from '../crypto';
+import { assertPayGuard } from '../payGuard';
 
 type RouteCtx = Parameters<RouteHandler>[0];
 
@@ -274,6 +275,9 @@ async function handleUpload(ctx: RouteCtx): Promise<Response> {
   // counts against the byte budget: uploadedBytes + this file must
   // stay within the caller's 24-hour cap. Invalid files never reach
   // this query (magic/EOF/size checks above run first).
+  // Pay guard: global daily/storage ceiling, checked before any R2 write.
+  await assertPayGuard(env, 'upload', bytes.byteLength);
+
   const isOwner = caller.role === 'owner';
   const maxFilesPer24h = isOwner ? OWNER_MAX_FILES_PER_24H : COUNCIL_MAX_FILES_PER_24H;
   const maxBytesPer24h = isOwner ? OWNER_MAX_BYTES_PER_24H : COUNCIL_MAX_BYTES_PER_24H;

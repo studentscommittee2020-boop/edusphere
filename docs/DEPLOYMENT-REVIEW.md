@@ -148,7 +148,7 @@ example, a course-materials/books-menu migration) may land after it and
 before this runbook is actually used.
 
 After the batch finishes, spot-check: `SELECT * FROM public.owner_emails;`
-should show exactly one row (`elietecovery@gmail.com` — seeded by `009`, not
+should show exactly one row (`the owner email` — seeded by `009`, not
 touched by `013`), and `SELECT * FROM public.review_account_roles;` should
 show the four placeholder rows from `013` (see step 3 — you will edit these
 before creating the matching users).
@@ -455,7 +455,7 @@ work; it structurally cannot, independent of any configuration step above.
 3. Confirm `is_admin()` actually resolves true for this account specifically
    *because* of its `admin_emails` row from migration `013` — it is a
    separate identity from the project's one real owner
-   (`elietecovery@gmail.com`, seeded by `009`), which already has admin-or-
+   (`the owner email`, seeded by `009`), which already has admin-or-
    higher access unconditionally and is not part of this review-account
    system at all.
 
