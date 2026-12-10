@@ -54,7 +54,8 @@ const DEFAULT_BASE_URL = 'http://127.0.0.1:8788';
 const MAX_ATTEMPTS = 3;
 const KINDS = new Set(['past_exam', 'mock_exam', 'guide', 'notes', 'other']);
 const TRACKS = new Set(['french', 'english', 'arabic']);
-const SEMESTER_RE = /^LS[1-9]$/;
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) portal-import';
+const SEMESTER_RE = /^(LS[1-9]|MS[1-9]|CONCOURS|OLD)$/;   // same rule as the server
 const EXAM_TYPES = new Set(['midterm', 'final', 'resit', 'other']);
 const SHA_RE = /^[A-Za-z0-9_-]{8,128}$/;
 
@@ -154,7 +155,7 @@ for (const [index, row] of rawRows.entries()) {
 
   if (!isPlainObject(row)) { reject('row is not an object'); continue; }
   if (typeof row.semester !== 'string' || !SEMESTER_RE.test(row.semester)) {
-    reject('semester must look like LS1..LS9'); continue;
+    reject('semester must be LS1-9, MS1-9, CONCOURS or OLD'); continue;
   }
   if (!TRACKS.has(row.track)) { reject('track must be french, english or arabic'); continue; }
   if (!KINDS.has(row.kind)) { reject('unknown kind'); continue; }
@@ -281,6 +282,7 @@ async function signIn() {
       headers: {
         'content-type': 'application/json',
         'x-requested-with': 'portal',
+        'user-agent': UA,
         origin: baseOrigin,
       },
       body: JSON.stringify({ email: ownerEmail, secret: ownerPassword }),
@@ -337,6 +339,7 @@ async function uploadOnce(row, bytes) {
     headers: {
       cookie: sessionCookie,
       'x-requested-with': 'portal',
+      'user-agent': UA,
       origin: baseOrigin,
     },
     body: form,
