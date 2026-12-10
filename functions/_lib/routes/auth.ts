@@ -29,7 +29,7 @@
 
 import type { Caller, Env, Role, RouteHandler } from '../env';
 import { HttpError, assertSameSiteWrite, clientIp, handleError, json, readJson } from '../http';
-import { accessCodeLookup, uuid, verifyPassword } from '../crypto';
+import { accessCodeLookup, canonicalizeAccessCode, uuid, verifyPassword } from '../crypto';
 import { cleanString, normalizeEmail } from '../validate';
 import {
   clearSessionCookie, createSession, destroySession, getCaller, purgeOldAttempts,
@@ -40,8 +40,36 @@ import { logActivity, type ActivityRow } from '../activity';
 
 type RouteContext = Parameters<RouteHandler>[0];
 
-const GENERIC_AUTH_ERROR = 'We could not sign you in. Check your details and try again.';
-const RATE_LIMIT_ERROR = 'Too many attempts. Try again later.';
+const GENERIC_AUTH_ERROR =
+  'We could not sign you in. Check your email, your full name (students only) and your password or access code. If you pasted it, remove any extra spaces.';
+const RATE_LIMIT_ERROR = 'Too many attempts. Wait about an hour, or ask the council to check your details.';
+
+/** A successful sign-in must not eat the lockout budget: remove the ledger rows this attempt just added. */
+async function refundAttempts(env: Env, keys: string[]): Promise<void> {
+  for (const key of keys) {
+    try {
+      await env.DB.prepare(
+        'DELETE FROM login_attempts WHERE id = (SELECT id FROM login_attempts WHERE key = ? ORDER BY id DESC LIMIT 1)',
+      ).bind(key).run();
+    } catch {
+      console.error('auth_signin_refund_failed');
+    }
+  }
+}
+
+const ZERO_WIDTH_CHARS = new RegExp(
+  '[' + [0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF].map((c) => String.fromCodePoint(c)).join('') + ']', 'g',
+);
+
+/** Passwords as typed on other keyboards or pasted from notes: same text, different bytes. */
+export function passwordVariants(secret: string): string[] {
+  const base = secret.replace(ZERO_WIDTH_CHARS, '').trim();
+  const out: string[] = [];
+  for (const c of [base, base.normalize('NFC'), base.normalize('NFD')]) {
+    if (c.length > 0 && c !== secret && !out.includes(c)) out.push(c);
+  }
+  return out;
+}
 const GENERIC_FAILURE_ERROR = 'Could not process login. Try again.';
 const DEVICE_LIMIT_ERROR =
   'This account is used on too many devices. Contact support to reset your devices.';
@@ -50,7 +78,7 @@ const MAX_BODY_BYTES = 8 * 1024;
 const MAX_SECRET_LENGTH = 128;
 const RATE_WINDOW_SECONDS = 60 * 60;
 const IP_EMAIL_ATTEMPT_LIMIT = 10;
-const IP_ATTEMPT_LIMIT = 30;
+const IP_ATTEMPT_LIMIT = 120; // a university network shares one address: many students, many typos
 const EMAIL_FAILURE_LIMIT = 20;
 const LOGIN_FAILED_LOG_LIMIT_PER_IP_EMAIL = 3;
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
@@ -572,12 +600,13 @@ async function handleSignin(ctx: RouteContext): Promise<Response> {
       let passwordOk = false;
       if (storedHash) {
         passwordOk = await verifyPassword(secret, storedHash);
-        // A password copied from a file or a chat often carries a trailing space, newline or a
-        // zero-width character. Staff passwords are generated without such characters, so when the
-        // exact secret fails, try it once with that whitespace stripped (only when it differs).
+        // A password copied from a file or a chat often carries a trailing space, a newline or a
+        // zero-width character, and one typed on another keyboard may be NFD instead of NFC. Staff
+        // passwords are generated plain, so when the exact secret fails try the cleaned variants.
         if (!passwordOk) {
-          const stripped = secret.replace(/^[\s​-‍﻿]+|[\s​-‍﻿]+$/g, '');
-          if (stripped !== secret && stripped.length > 0) passwordOk = await verifyPassword(stripped, storedHash);
+          for (const variant of passwordVariants(secret)) {
+            if (await verifyPassword(variant, storedHash)) { passwordOk = true; break; }
+          }
         }
         if (strongPbkdf2Iterations(storedHash) === null) {
           // Malformed or low-iteration stored hashes verify fast;
@@ -600,6 +629,7 @@ async function handleSignin(ctx: RouteContext): Promise<Response> {
         throwGeneric401();
       }
       await tryRecordLogin(env, user.id, staffRole, deviceFacts);
+      await refundAttempts(env, [`${ipForRateLimit}|${email}`, ipForRateLimit]);
       return json(200, { role: staffRole }, { 'Set-Cookie': sessionCookie(rawSessionId, req) });
     }
     if (user !== null && user.role !== 'student') {
@@ -616,11 +646,13 @@ async function handleSignin(ctx: RouteContext): Promise<Response> {
     let codeRow: AccessCodeDbRow | null;
     try {
       const lookup = await accessCodeLookup(env, accessCode);
+      // Same code written without hyphens, with spaces or zero-width characters: look up the canonical form too.
+      const canonical = await accessCodeLookup(env, canonicalizeAccessCode(secret));
       codeRow = lookup
         ? await env.DB.prepare(
             'SELECT id, max_students, bound_email FROM access_codes ' +
-              'WHERE code_lookup = ? AND active = 1 AND (expires_at IS NULL OR expires_at > ?) LIMIT 1',
-          ).bind(lookup, nowIso()).first<AccessCodeDbRow>()
+              'WHERE code_lookup IN (?, ?) AND active = 1 AND (expires_at IS NULL OR expires_at > ?) LIMIT 1',
+          ).bind(lookup, canonical, nowIso()).first<AccessCodeDbRow>()
         : null;
     } catch {
       console.error('auth_signin_code_lookup_failed');
@@ -817,6 +849,7 @@ async function handleSignin(ctx: RouteContext): Promise<Response> {
       );
     }
 
+    await refundAttempts(env, [`${ipForRateLimit}|${email}`, ipForRateLimit]);
     const successBody: Record<string, unknown> = { role: 'student' };
     if (deviceWarning !== null) {
       successBody.warning = 'device_limit';

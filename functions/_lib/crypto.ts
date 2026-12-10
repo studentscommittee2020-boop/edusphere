@@ -90,6 +90,18 @@ export async function hmacHex(secret: string, message: string): Promise<string> 
   return bytesToHex(new Uint8Array(signature));
 }
 
+/**
+ * A personal code is XXXX-XXXX-XXXX. People paste it with spaces, without hyphens, in lower case or with
+ * invisible characters; bring any of those back to the stored form (other lengths only lose separators).
+ */
+export function canonicalizeAccessCode(input: string): string {
+  const cleaned = input
+    .normalize('NFKC')
+    .replace(/[^A-Za-z0-9]/g, '')
+    .toUpperCase();
+  return cleaned.length === 12 ? `${cleaned.slice(0, 4)}-${cleaned.slice(4, 8)}-${cleaned.slice(8, 12)}` : cleaned;
+}
+
 export async function accessCodeLookup(env: Env, code: string): Promise<string> {
   if (typeof code !== 'string') {
     throw new Error('Access code must be text');

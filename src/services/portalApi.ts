@@ -101,7 +101,7 @@ interface ApiRequestOptions {
 
 const GENERIC_SIGN_IN_MESSAGE = "Invalid name, email or access code";
 const SIGN_IN_FALLBACK_MESSAGE =
-  "We could not sign you in. Check your details and try again.";
+  "We could not sign you in. Check your email, your full name (students only) and your password or access code. If you pasted it, remove any extra spaces.";
 const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";
 const TERMS_REQUIRED_PREFIX = "terms_required";
 const TERMS_REQUIRED_MESSAGE = "Accept the terms first.";

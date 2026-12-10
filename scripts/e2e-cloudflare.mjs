@@ -63,7 +63,7 @@ if (!OWNER_PASSWORD) {
   process.exit(2);
 }
 
-const GENERIC_SIGNIN_ERROR = "We could not sign you in. Check your details and try again.";
+const GENERIC_SIGNIN_ERROR = "We could not sign you in. Check your email, your full name (students only) and your password or access code. If you pasted it, remove any extra spaces.";
 const VIEW_CODE_RE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/;
 
 let pass = 0;

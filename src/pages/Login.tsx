@@ -45,7 +45,7 @@ interface FieldErrorProps {
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const FALLBACK_ERROR =
-  "We could not sign you in. Please check your details and try again.";
+  "We could not sign you in. Check your email, your full name (students only) and your password or access code. If you pasted it, remove any extra spaces.";
 const DEVICE_WARNING_STORAGE_KEY = "es_device_warning";
 const TURNSTILE_TOKEN_MAX_CHARS = 4096;
 const FOCUS_VISIBLE_CLASS =
@@ -417,7 +417,7 @@ export default function Login() {
       // The session cookie is set, but the auth context only learns who is signed in from
       // GET /api/me. Without this refresh the guarded page saw no role and bounced straight
       // back to the sign-in form (the browser showed a cleared form and no error).
-      await refresh();
+      try { await refresh(); } catch { /* the cookie is set and the role below is authoritative */ }
       setSecret("");
       setShowSecret(false);
       // Turnstile tokens are single-use. Reset on success too, in case the
@@ -446,6 +446,7 @@ export default function Login() {
       // resubmit a dead token in a loop.
       resetTurnstile();
       setTurnstileToken("");
+      setShowSecret(false);
       const message = getSafeErrorMessage(error);
       setServerError(message || FALLBACK_ERROR);
       // Move focus to the error summary so keyboard and screen-reader
@@ -650,7 +651,7 @@ export default function Login() {
                   htmlFor="login-full-name"
                   className="mb-2 block text-base font-medium text-foreground"
                 >
-                  Full name
+                  Full name <span className="font-normal text-muted-foreground">(students only)</span>
                 </label>
                 <div className="relative min-w-0">
                   <User
@@ -662,7 +663,7 @@ export default function Login() {
                     id="login-full-name"
                     name="full_name"
                     type="text"
-                    maxLength={200}
+                    maxLength={80}
                     autoComplete="name"
                     autoCapitalize="words"
                     autoCorrect="off"
@@ -683,7 +684,7 @@ export default function Login() {
                   id="login-full-name-hint"
                   className="mt-2 break-words text-base leading-6 text-muted-foreground"
                 >
-                  Enter your full name as registered with your access.
+                  Students: your full name exactly as registered. Council and owner: leave this empty.
                 </p>
                 <FieldError
                   id="login-full-name-error"
