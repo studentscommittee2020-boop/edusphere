@@ -40,7 +40,7 @@ const KNOWN_ROUTES: readonly KnownRoute[] = [
   { parts: ['documents', 'grant'], methods: ['POST'] },
   { parts: ['documents', 'open'], methods: ['POST'] },
   { parts: ['staff', 'documents'], methods: ['POST'] },
-  { parts: ['staff', 'documents', '*'], methods: ['DELETE'] },
+  { parts: ['staff', 'documents', '*'], methods: ['DELETE', 'PATCH'] },
   { parts: ['staff', 'students'], methods: ['GET'] },
   { parts: ['staff', 'students', '*', 'status'], methods: ['POST'] },
   { parts: ['staff', 'students', '*', 'reset-devices'], methods: ['POST'] },

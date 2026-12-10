@@ -1,5 +1,5 @@
 import type { Env, RouteHandler } from '../env';
-import { assertSameSiteWrite, fail, handleError, HttpError, json } from '../http';
+import { assertSameSiteWrite, fail, handleError, HttpError, json, readJson } from '../http';
 import { requireCaller } from '../auth';
 import { logActivity } from '../activity';
 import { deviceFromRequest } from '../device';
@@ -193,7 +193,7 @@ async function logStaffDocumentAction(
   env: Env,
   req: Request,
   callerUserId: string,
-  action: 'upload' | 'delete',
+  action: 'upload' | 'delete' | 'update',
   targetId: string,
   meta?: UploadMeta,
 ): Promise<void> {
@@ -450,6 +450,49 @@ async function handleDelete(ctx: RouteCtx, documentId: string): Promise<Response
   return json(200, { ok: true });
 }
 
+const UPDATE_ERROR = 'Could not update that document. Try again.';
+const EDITABLE = ['title', 'semester', 'track', 'course', 'kind', 'exam_type', 'year'] as const;
+
+/** PATCH /api/staff/documents/:id: edit the library details of one document (never the file or its storage key). */
+async function handleUpdate(ctx: RouteCtx, documentId: string): Promise<Response> {
+  const { env, req } = ctx;
+  const caller = await requireCaller(env, req, ['council', 'owner']);
+  assertSameSiteWrite(req);
+  if (!isUuid(documentId)) return json(400, { error: 'A valid document id is required.' });
+
+  const patch = await readJson(req);
+  let row: Record<string, unknown> | null;
+  try {
+    row = await env.DB.prepare('SELECT title, semester, track, course, kind, exam_type, year FROM documents WHERE id = ?')
+      .bind(documentId)
+      .first<Record<string, unknown>>();
+  } catch {
+    console.error('staff_documents_update_lookup_failed');
+    return json(500, { error: UPDATE_ERROR });
+  }
+  if (!row) return json(404, { error: 'Document not found.' });
+
+  const merged: Record<string, unknown> = { ...row };
+  for (const key of EDITABLE) {
+    if (Object.prototype.hasOwnProperty.call(patch, key)) merged[key] = patch[key];
+  }
+  const meta = parseMeta(merged); // same validation as an upload; throws a 400 for a bad value
+
+  try {
+    const result = await env.DB.prepare(
+      'UPDATE documents SET title = ?, semester = ?, track = ?, course = ?, kind = ?, exam_type = ?, year = ? WHERE id = ?',
+    )
+      .bind(meta.title, meta.semester, meta.track, meta.course, meta.kind, meta.exam_type, meta.year, documentId)
+      .run();
+    if ((result.meta?.changes ?? 0) === 0) return json(404, { error: 'Document not found.' });
+  } catch {
+    console.error('staff_documents_update_failed');
+    return json(500, { error: UPDATE_ERROR });
+  }
+  await logStaffDocumentAction(env, req, caller.userId, 'update', documentId, meta);
+  return json(200, { ok: true });
+}
+
 export const handle: RouteHandler = async (ctx) => {
   try {
     if (ctx.segments[0] !== 'staff' || ctx.segments[1] !== 'documents') return null;
@@ -458,6 +501,7 @@ export const handle: RouteHandler = async (ctx) => {
       return await handleUpload(ctx);
     }
     if (ctx.segments.length === 3) {
+      if (ctx.req.method === 'PATCH') return await handleUpdate(ctx, ctx.segments[2] ?? '');
       if (ctx.req.method !== 'DELETE') return json(405, { error: 'Method not allowed.' });
       return await handleDelete(ctx, ctx.segments[2] ?? '');
     }
