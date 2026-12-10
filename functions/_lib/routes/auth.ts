@@ -78,7 +78,9 @@ const MAX_BODY_BYTES = 8 * 1024;
 const MAX_SECRET_LENGTH = 128;
 const RATE_WINDOW_SECONDS = 60 * 60;
 const IP_EMAIL_ATTEMPT_LIMIT = 10;
-const IP_ATTEMPT_LIMIT = 120; // a university network shares one address: many students, many typos
+// One campus network can send ~1,800 students through one address in the same hour, each with a typo or two.
+// Only failures count (successes are refunded), so this is just a flood guard far above any real crowd.
+const IP_ATTEMPT_LIMIT = 5000;
 const EMAIL_FAILURE_LIMIT = 20;
 const LOGIN_FAILED_LOG_LIMIT_PER_IP_EMAIL = 3;
 const TURNSTILE_VERIFY_URL = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';

@@ -58,7 +58,7 @@ describe('pay guard', () => {
   });
 
   it('blocks opens at the daily ceiling with a 503', async () => {
-    const { env } = makeEnv({ ...idle, opens: 60_000 });
+    const { env } = makeEnv({ ...idle, opens: 300_000 });
     let thrown: HttpError | null = null;
     try {
       await assertPayGuard(env, 'open');
@@ -114,12 +114,12 @@ describe('pay guard', () => {
 
   it('ignores nonsense limit values', () => {
     const limits = readLimits({ PAY_GUARD_MAX_OPENS_PER_DAY: 'abc', PAY_GUARD_MAX_STORAGE_GB: '-4' } as unknown as Env);
-    expect(limits.maxOpensPerDay).toBe(60_000);
+    expect(limits.maxOpensPerDay).toBe(300_000);
     expect(limits.maxStorageBytes).toBe(8 * GIB);
   });
 
   it('reports state and percentages for the status endpoint', async () => {
-    const warn = await getPayGuardStatus(makeEnv({ ...idle, opens: 51_000 }).env);
+    const warn = await getPayGuardStatus(makeEnv({ ...idle, opens: 255_000 }).env);
     expect(warn.state).toBe('warning');
     expect(warn.percent.opens).toBe(85);
     const full = await getPayGuardStatus(makeEnv({ ...idle, storage: 9 * GIB }).env);

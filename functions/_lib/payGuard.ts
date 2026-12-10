@@ -54,7 +54,7 @@ const GIB = 1024 * 1024 * 1024;
 const CACHE_MS = 30_000;
 const WARN_AT = 0.8;
 
-const DEFAULT_OPENS_PER_DAY = 60_000; // ~1.9 M a month, free tier is 10 M reads
+const DEFAULT_OPENS_PER_DAY = 300_000; // ~9 M a month, under the free 10 M reads; 1,800 students can open 150 documents a day each
 const DEFAULT_UPLOADS_PER_DAY = 300; // ~9 k a month, free tier is 1 M writes
 const DEFAULT_UPLOAD_GIB_PER_DAY = 3;
 const DEFAULT_STORAGE_GIB = 8; // free tier is 10 GB
