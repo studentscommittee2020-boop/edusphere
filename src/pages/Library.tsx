@@ -1621,7 +1621,7 @@ export function Library({ embeddedSection }: LibraryProps = {}) {
         <div
           role="tablist"
           aria-label="Document sections"
-          className="-mx-1 mt-4 flex max-w-full min-w-0 snap-x gap-2 overflow-x-auto px-1 py-1"
+          className="relative -mx-1 mt-4 flex max-w-full min-w-0 snap-x gap-2 overflow-x-auto px-1 py-1"
         >
           {SECTION_ORDER.map((tabSection, index) => {
             const selected = tabSection === section;

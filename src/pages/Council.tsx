@@ -238,7 +238,7 @@ export default function Council() {
         role="tablist"
         aria-label="Council sections"
         aria-orientation="horizontal"
-        className="mt-6 flex max-w-full min-w-0 snap-x snap-mandatory gap-1 overflow-x-auto overscroll-x-contain border-b border-border [-webkit-overflow-scrolling:touch] [scroll-padding-inline:1rem] sm:snap-none"
+        className="mt-6 flex max-w-full min-w-0 snap-x snap-mandatory gap-1 overflow-x-auto overscroll-x-contain border-b border-border [-webkit-overflow-scrolling:touch] [scroll-padding-inline:1rem] sm:snap-none md:flex-wrap md:overflow-x-visible"
         onKeyDown={(event) => {
           let nextIndex: number | null = null;
           if (event.key === "ArrowRight") {

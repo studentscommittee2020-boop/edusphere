@@ -243,7 +243,7 @@ function FieldError({ id, message }: FieldErrorProps) {
 export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { role, isLoading: authLoading } = useAuth();
+  const { role, isLoading: authLoading, refresh } = useAuth();
 
   const [email, setEmail] = useState("");
   const [secret, setSecret] = useState("");
@@ -414,6 +414,10 @@ export default function Login() {
         ...(turnstileToken ? { turnstile_token: turnstileToken } : {}),
       });
       suppressSignedInRedirectRef.current = true;
+      // The session cookie is set, but the auth context only learns who is signed in from
+      // GET /api/me. Without this refresh the guarded page saw no role and bounced straight
+      // back to the sign-in form (the browser showed a cleared form and no error).
+      await refresh();
       setSecret("");
       setShowSecret(false);
       // Turnstile tokens are single-use. Reset on success too, in case the

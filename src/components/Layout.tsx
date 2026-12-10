@@ -1,7 +1,9 @@
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import Sidebar from "./Sidebar";
 
 export default function Layout() {
+  // The document reader takes the whole screen: no side bar or top bar around it.
+  const reading = useLocation().pathname.startsWith("/doc/");
   return (
     <div className="flex min-h-[100dvh] w-full min-w-0 max-w-full flex-col overflow-x-clip bg-background text-foreground">
       <a
@@ -11,12 +13,12 @@ export default function Layout() {
         Skip to main content
       </a>
 
-      <Sidebar />
+      {reading ? null : <Sidebar />}
 
       <main
         id="main-content"
         tabIndex={-1}
-        className="min-h-[100dvh] w-full min-w-0 max-w-full flex-1 scroll-mt-[calc(env(safe-area-inset-top,0px)+61px)] pb-[max(0px,env(safe-area-inset-bottom))] outline-none lg:scroll-mt-0 lg:pl-64"
+        className={`min-h-[100dvh] w-full min-w-0 max-w-full flex-1 scroll-mt-[calc(env(safe-area-inset-top,0px)+61px)] pb-[max(0px,env(safe-area-inset-bottom))] outline-none lg:scroll-mt-0 ${reading ? "" : "lg:pl-64"}`}
       >
         <Outlet />
       </main>

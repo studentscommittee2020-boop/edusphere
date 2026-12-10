@@ -250,6 +250,8 @@ function trySetCustomInfoEntry(
   return false;
 }
 
+const DIAGONAL_WATERMARK = false;
+
 async function stampWithLib(
   lib: PdfLibNamespace,
   input: Uint8Array,
@@ -292,7 +294,11 @@ async function stampWithLib(
   for (const page of pages) {
     const { width, height } = page.getSize();
     const textWidth = measureText(font, watermarkText, WATERMARK_FONT_SIZE);
-    for (const position of watermarkPositions(width, height, textWidth)) {
+    // The tiled diagonal name watermark made exams hard to read; the page carries the council
+    // logo already and the viewer shows a small mark, so only the one-line footer (name, email,
+    // Ref) stays in the file itself.
+    const positions = DIAGONAL_WATERMARK ? watermarkPositions(width, height, textWidth) : [];
+    for (const position of positions) {
       if (totalPositions >= MAX_TOTAL_WATERMARK_POSITIONS) {
         throw new Error("stampPdf: watermark budget exceeded");
       }

@@ -15,8 +15,8 @@ node_modules/
 
 # local library import staging — staged PDFs are student documents and
 # must never be committed (production copies live in the R2 LIB bucket)
-library/
-library-staging/
+/library/
+/library-staging/
 
 # build
 dist/

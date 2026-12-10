@@ -966,7 +966,14 @@ export async function logout(): Promise<void> {
     response = await fetch("/api/auth/signout", {
       method: "POST",
       credentials: "same-origin",
-      headers: { "X-Requested-With": "portal", ...deviceHeaders() },
+      // The server refuses any POST without a JSON content type (CSRF rule), so an empty
+      // JSON body is sent; without it sign-out was answered 403 and the session stayed live.
+      headers: {
+        "Content-Type": "application/json",
+        "X-Requested-With": "portal",
+        ...deviceHeaders(),
+      },
+      body: "{}",
     });
   } catch (caught: unknown) {
     throw networkError(caught, NETWORK_MESSAGE);

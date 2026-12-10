@@ -1531,7 +1531,7 @@ export default function AccessCodesPanel() {
           </div>
         ) : (
           <>
-            <div className="mt-4 w-full max-w-full min-w-0 space-y-3 md:hidden">
+            <div className="mt-4 w-full max-w-full min-w-0 space-y-3 lg:hidden">
               {visibleCodes.map((row) => {
                 const busy = busyCodeId === row.id;
                 const displayLabel = safeDisplayText(row.label);
@@ -1629,7 +1629,7 @@ export default function AccessCodesPanel() {
               })}
             </div>
 
-            <div className="mt-4 hidden w-full max-w-full min-w-0 overflow-x-auto rounded-xl border border-border bg-card md:block">
+            <div className="mt-4 hidden w-full max-w-full min-w-0 overflow-x-auto rounded-xl border border-border bg-card lg:block">
               <table className="w-full min-w-[920px] text-left text-sm">
                 <caption className="sr-only">Student access codes</caption>
                 <thead>

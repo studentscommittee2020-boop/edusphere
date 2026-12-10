@@ -51,9 +51,10 @@ interface TapStart {
 
 const MIN_ZOOM = 0.5;
 const MAX_ZOOM = 3;
+const MAX_FIT_ZOOM = 1.8;
 const DOUBLE_TAP_ZOOM = 2;
 const ZOOM_STEP = 0.25;
-const PAGE_GUTTER = 16;
+const PAGE_GUTTER = 8;
 const RENDER_DEBOUNCE_MS = 90;
 // A phone GPU cannot safely retain many canvases at zoom (3x) * DPR (2x):
 // one A4 page at that scale is roughly 72 MB of bitmap. Cap the bitmap
@@ -114,111 +115,28 @@ function pointerDistance(a: Point, b: Point): number {
   return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function drawWatermark(
-  context: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  text: string,
-): void {
-  if (width <= 0 || height <= 0 || !text) return;
-
-  const fontSize = Math.max(24, Math.floor(width * 0.03));
-  const diagonal = Math.ceil(Math.hypot(width, height));
-
-  context.save();
-  context.globalAlpha = 0.14;
-  context.fillStyle = 'gray';
-  context.font = `600 ${fontSize}px Arial, sans-serif`;
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  // Names and emails can be Arabic; let the canvas shape RTL text RTL
-  // instead of rendering it left-to-right with broken joining.
-  context.direction = /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(text)
-    ? 'rtl'
-    : 'ltr';
-  context.translate(width / 2, height / 2);
-  context.rotate(-Math.PI / 6);
-
-  const measuredWidth = context.measureText(text).width;
-  const stepX = Math.max(measuredWidth + fontSize * 3, fontSize * 8);
-  const stepY = fontSize * 5;
-  // Bound the tile counts explicitly: the step sizes derive from the
-  // (now length-capped) text, but a degenerate measurement must never
-  // turn this loop into thousands of fillText calls per page.
-  const columns = Math.min(24, Math.max(1, Math.ceil(diagonal / stepX) + 1));
-  const rows = Math.min(24, Math.max(1, Math.ceil(diagonal / stepY) + 1));
-
-  for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
-    const y = -diagonal / 2 + rowIndex * stepY;
-    for (let columnIndex = 0; columnIndex < columns; columnIndex += 1) {
-      context.fillText(text, -diagonal / 2 + columnIndex * stepX, y);
-    }
-  }
-
-  context.restore();
-}
-
-interface WatermarkOverlayProps {
-  text: string;
-  displayWidth: number;
-  displayHeight: number;
-}
-
 /**
- * Second, CSS watermark layer over the canvas. The server-stamped PDF and
- * the watermark drawn into each canvas are the primary traces; this layer
- * covers screenshots of the rendered page as well. Purely decorative, so it
- * is hidden from assistive technology and never intercepts pointer events
- * (pinch handling lives on the scroll container).
- *
- * Font size, row gap and row/repeat counts are derived from the page's
- * displayed size, not from the viewport: the old clamp(13px, 3vw, 26px)
- * font stayed pinned to the phone screen, so a page zoomed to 1000px
- * carried a tiny 13px watermark and a tall page got only the middle rows
- * covered. Rows are capped so a long document cannot explode the DOM.
+ * Small screenshot mark. A browser cannot see a screenshot being taken (the capture
+ * is finished before any key event reaches the page, and phones give no event at all),
+ * so the mark is always present but tiny and faint, tucked in the bottom corner where
+ * it never covers the exam. When a screenshot-style key, a focus loss or a screen
+ * capture is noticed it turns clearer for a few seconds.
  */
-const PageWatermarkOverlay = memo(function PageWatermarkOverlay({
+const ScreenshotMark = memo(function ScreenshotMark({
   text,
-  displayWidth,
-  displayHeight,
-}: WatermarkOverlayProps) {
-  const fontSize = Math.max(12, Math.min(44, displayWidth * 0.04));
-  const rowGap = Math.max(24, fontSize * 3.5);
-  const pitch = fontSize + rowGap;
-  const diagonal = Math.hypot(displayWidth, displayHeight);
-  const rowCount = Math.min(12, Math.max(5, Math.ceil((diagonal * 0.75) / pitch) + 1));
-  const approxTextWidth = Math.max(fontSize * 6, text.length * fontSize * 0.55);
-  const repeatCount = Math.min(
-    4,
-    Math.max(1, Math.ceil((displayWidth * 1.6) / (approxTextWidth + fontSize * 3))),
-  );
-  const rows = Array.from({ length: rowCount }, (_value, index) => index);
-  const repeats = Array.from({ length: repeatCount }, (_value, index) => index);
-
+  boosted,
+}: {
+  text: string;
+  boosted: boolean;
+}) {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0 overflow-hidden select-none"
+      dir="auto"
+      className="pointer-events-none absolute right-3 bottom-3 z-10 max-w-[70%] truncate rounded bg-white/85 px-2 py-0.5 font-mono leading-4 text-neutral-900 transition-opacity duration-150 select-none"
+      style={{ fontSize: boosted ? 14 : 12, opacity: boosted ? 1 : 0.55 }}
     >
-      <div
-        className="absolute top-1/2 left-1/2 flex w-[220%] -translate-x-1/2 -translate-y-1/2 rotate-[-30deg] flex-col items-center justify-center opacity-[0.1]"
-        style={{ gap: rowGap }}
-      >
-        {rows.map((row) => (
-          <p
-            key={row}
-            dir="auto"
-            className="text-center font-semibold whitespace-nowrap text-neutral-600 tracking-wide"
-            style={{ fontSize }}
-          >
-            {repeats.map((repeat) => (
-              <span key={repeat} className="mx-6 inline-block">
-                {text}
-              </span>
-            ))}
-          </p>
-        ))}
-      </div>
+      {text}
     </div>
   );
 });
@@ -233,9 +151,8 @@ export function WatermarkedPdf({ data, watermark, viewCode }: WatermarkedPdfProp
   const [pageSizes, setPageSizes] = useState<PageSize[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const [manualZoom, setManualZoom] = useState(1);
-  const [isFitToWidth, setIsFitToWidth] = useState<boolean>(() =>
-    typeof window === 'undefined' ? true : window.innerWidth < 768,
-  );
+  const [isFitToWidth, setIsFitToWidth] = useState<boolean>(true);
+  const [markBoosted, setMarkBoosted] = useState(false);
   const [containerWidth, setContainerWidth] = useState(0);
   const [visiblePages, setVisiblePages] = useState<ReadonlySet<number>>(new Set<number>());
   const [everRenderedPages, setEverRenderedPages] = useState<ReadonlySet<number>>(
@@ -283,6 +200,9 @@ export function WatermarkedPdf({ data, watermark, viewCode }: WatermarkedPdfProp
   if (viewRefText) {
     watermarkParts.push(viewRefText);
   }
+  const markText = sanitizeWatermarkText(
+    [sanitizeWatermarkText(watermark.email), viewRefText ?? ''].filter(Boolean).join(' · '),
+  );
   const watermarkText =
     sanitizeWatermarkText(watermarkParts.filter(Boolean).join(' · ')) || 'EduSphere';
 
@@ -293,7 +213,7 @@ export function WatermarkedPdf({ data, watermark, viewCode }: WatermarkedPdfProp
   const fitZoom =
     containerWidth <= PAGE_GUTTER + 4 || maxPageWidth <= 0
       ? 1
-      : clampZoom((containerWidth - PAGE_GUTTER - 4) / maxPageWidth);
+      : Math.min(MAX_FIT_ZOOM, clampZoom((containerWidth - PAGE_GUTTER - 4) / maxPageWidth));
   const effectiveZoom = isFitToWidth ? fitZoom : manualZoom;
   const zoomKey = Math.round(effectiveZoom * 1000) / 1000;
   const zoomPercent = Math.round(effectiveZoom * 100);
@@ -572,6 +492,37 @@ export function WatermarkedPdf({ data, watermark, viewCode }: WatermarkedPdfProp
     window.addEventListener('keydown', handleKeyDown, true);
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
+    };
+  }, []);
+
+  // Best-effort screenshot signals: the page cannot see a capture, but these make the mark
+  // clearer right away for whatever is captured next (screenshot keys, focus loss, tab hide).
+  useEffect(() => {
+    let timer: number | null = null;
+    const boost = (): void => {
+      setMarkBoosted(true);
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(() => setMarkBoosted(false), 8000);
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      const key = event.key.toLowerCase();
+      const winShiftS = (event.metaKey || event.key === 'Meta') && event.shiftKey;
+      const macShot = event.metaKey && event.shiftKey && ['3', '4', '5', '$', '%', '#'].includes(key);
+      if (key === 'printscreen' || key === 'snapshot' || winShiftS || macShot) boost();
+    };
+    const onHide = (): void => {
+      if (document.visibilityState === 'hidden') boost();
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('keyup', onKey, true);
+    window.addEventListener('blur', boost);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('keyup', onKey, true);
+      window.removeEventListener('blur', boost);
+      document.removeEventListener('visibilitychange', onHide);
+      if (timer !== null) window.clearTimeout(timer);
     };
   }, []);
 
@@ -924,7 +875,6 @@ export function WatermarkedPdf({ data, watermark, viewCode }: WatermarkedPdfProp
 
             if (cancelled || token !== renderTokenRef.current) return;
 
-            drawWatermark(context, canvas.width, canvas.height, watermarkText);
             bitmapZoomRef.current.set(pageNumber, zoomKey);
             bitmapWatermarkRef.current.set(pageNumber, watermarkText);
             setEverRenderedPages((previous) => {
@@ -1040,7 +990,7 @@ export function WatermarkedPdf({ data, watermark, viewCode }: WatermarkedPdfProp
 
   return (
     <div
-      className="flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-hidden rounded-xl border border-border bg-card text-card-foreground select-none [-webkit-touch-callout:none]"
+      className="relative flex h-full min-h-0 w-full min-w-0 max-w-full flex-1 flex-col overflow-hidden bg-card text-card-foreground select-none [-webkit-touch-callout:none]"
       aria-busy={isLoadingDocument || isRenderingDocumentState}
       onContextMenu={handleContextMenu}
       onCopy={(event) => event.preventDefault()}
@@ -1201,7 +1151,7 @@ export function WatermarkedPdf({ data, watermark, viewCode }: WatermarkedPdfProp
           // its left edge clipped outside the scrollable area, unreachable
           // by panning. Left-aligned w-max is reachable at both ends, and
           // min-w-full + items-center still centers pages when zoomed out.
-          <div className="flex w-max min-w-full max-w-none flex-col items-center gap-3 px-2 py-3">
+          <div className="flex w-max min-w-full max-w-none flex-col items-center gap-2 px-1 py-2">
             {pageSizes.map((size, index) => {
               const pageNumber = index + 1;
               const displayWidth = Math.min(
@@ -1226,11 +1176,6 @@ export function WatermarkedPdf({ data, watermark, viewCode }: WatermarkedPdfProp
                     role="img"
                     aria-label={`Page ${pageNumber} of ${numPages}`}
                   />
-                  <PageWatermarkOverlay
-                    text={watermarkText}
-                    displayWidth={displayWidth}
-                    displayHeight={displayHeight}
-                  />
                   {!everRenderedPages.has(pageNumber) ? (
                     <div
                       aria-hidden="true"
@@ -1250,16 +1195,7 @@ export function WatermarkedPdf({ data, watermark, viewCode }: WatermarkedPdfProp
         )}
       </div>
 
-      {effectiveViewCode ? (
-        <div className="shrink-0 border-t border-border bg-card px-3 py-2">
-          <p
-            dir="auto"
-            className="min-w-0 font-mono text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]"
-          >
-            Ref {effectiveViewCode}
-          </p>
-        </div>
-      ) : null}
+      {markText ? <ScreenshotMark text={markText} boosted={markBoosted} /> : null}
     </div>
   );
 }

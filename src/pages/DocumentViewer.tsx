@@ -1,11 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Loader2, RotateCcw, ShieldCheck } from 'lucide-react';
-import {
-  FOCUS_VISIBLE_CLASS,
-  WatermarkedPdf,
-  normalizeViewCode,
-} from '@/components/WatermarkedPdf';
+import { AlertTriangle, ArrowLeft, Loader2, RotateCcw } from 'lucide-react';
+import { FOCUS_VISIBLE_CLASS, WatermarkedPdf } from '@/components/WatermarkedPdf';
 import { useAuth } from '@/contexts/AuthContext';
 import { getDocumentAccess } from '@/services/portalApi';
 import {
@@ -144,9 +140,6 @@ export default function DocumentViewer() {
   const visibleError: string | null =
     documentId === undefined ? error : errorDocumentId === documentId ? error : null;
   const isLoading = !visibleAccess && !visibleError;
-  const visibleViewCode = visibleAccess
-    ? normalizeViewCode(visibleAccess.watermark.viewCode)
-    : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -395,45 +388,38 @@ export default function DocumentViewer() {
     >
       <style>{'@media print { body { display: none !important; } }'}</style>
 
-      <div className="mx-auto flex h-[calc(100dvh-3.5rem)] w-full min-w-0 max-w-6xl flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:h-dvh">
+      {/* Full-bleed reader: one slim bar, then the pages take everything else. */}
+      <div className="flex h-dvh w-full min-w-0 flex-col pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <header className="sticky top-0 z-30 shrink-0 border-b border-border bg-background">
-          <div className="min-w-0 px-3 pt-2 sm:px-6 sm:pt-3 lg:px-8">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-              <Link
-                to={backPath}
-                className={`-ms-2 inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-2 text-base font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${FOCUS_VISIBLE_CLASS}`}
-              >
-                <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
-                <span>{backLabel}</span>
-              </Link>
-
-              {visibleAccess ? (
-                <span className="inline-flex min-h-8 shrink-0 items-center rounded-md border border-border bg-card px-3 text-sm font-medium text-muted-foreground">
-                  {formatKind(visibleAccess.kind)}
-                </span>
-              ) : null}
-            </div>
+          <div className="flex min-w-0 items-center gap-2 px-2 py-1 sm:px-4">
+            <Link
+              to={backPath}
+              aria-label={backLabel}
+              title={backLabel}
+              className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-2 text-base font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${FOCUS_VISIBLE_CLASS}`}
+            >
+              <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.5} aria-hidden="true" />
+              <span className="hidden sm:inline">{backLabel}</span>
+            </Link>
 
             <h1
               dir="auto"
               title={visibleTitle?.trim() ? visibleTitle : undefined}
-              className="mt-2 line-clamp-2 text-xl leading-snug font-medium text-foreground [overflow-wrap:anywhere] sm:line-clamp-none sm:text-2xl"
+              className="min-w-0 flex-1 truncate text-base leading-snug font-medium text-foreground sm:text-lg"
             >
               {headingTitle}
             </h1>
 
-            <p className="mt-2 mb-2 flex min-w-0 items-start gap-2 rounded-lg border border-border bg-card px-3 py-2 text-base leading-6 text-muted-foreground">
-              <ShieldCheck className="mt-0.5 h-[18px] w-[18px] shrink-0 text-muted-foreground" strokeWidth={1.5} aria-hidden="true" />
-              <span className="min-w-0">
-                This document is for personal study. Your name and email are printed on every
-                page.
+            {visibleAccess ? (
+              <span className="hidden min-h-8 shrink-0 items-center rounded-md border border-border bg-card px-3 text-sm font-medium text-muted-foreground sm:inline-flex">
+                {formatKind(visibleAccess.kind)}
               </span>
-            </p>
+            ) : null}
           </div>
         </header>
 
         <main
-          className="flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col px-2 pt-3 pb-2 sm:px-4 sm:pb-4 lg:px-8"
+          className="flex min-h-0 w-full min-w-0 max-w-full flex-1 flex-col"
           aria-busy={isLoading}
           aria-label={visibleAccess ? `Document viewer: ${visibleAccess.title}` : undefined}
         >
@@ -471,13 +457,6 @@ export default function DocumentViewer() {
                 watermark={visibleAccess.watermark}
                 viewCode={visibleAccess.watermark.viewCode}
               />
-              {visibleViewCode ? (
-                <footer className="shrink-0 px-1 pt-2">
-                  <p className="font-mono text-xs leading-4 text-muted-foreground [overflow-wrap:anywhere]">
-                    {`Document reference: Ref ${visibleViewCode}`}
-                  </p>
-                </footer>
-              ) : null}
             </>
           ) : (
             <div

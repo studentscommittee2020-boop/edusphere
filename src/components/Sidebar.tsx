@@ -333,7 +333,7 @@ export default function Sidebar() {
           <div
             aria-hidden="true"
             onClick={() => closeDrawer(false)}
-            className="animate-fade-in absolute inset-0 bg-background/80"
+            className="animate-fade-in absolute inset-0 bg-black/70 backdrop-blur-sm"
           />
           <aside
             ref={panelRef}
