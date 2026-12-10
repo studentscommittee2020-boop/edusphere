@@ -567,7 +567,9 @@ export function Library({ embeddedSection }: LibraryProps = {}) {
 
   const initialRef = useRef<InitialLibraryState | null>(null);
   if (initialRef.current === null) {
-    const stored = readStoredSelection(selectionOwner);
+    // The council's embedded library tabs always open on all years and levels: a leftover year or semester
+    // from earlier browsing made Mock exams and Summaries look empty.
+    const stored = readStoredSelection(embeddedSection ? '__embedded__' : selectionOwner);
     const urlLevel = searchParams.get('level') ?? searchParams.get('semester');
     const urlSemesterChipRaw =
       searchParams.get('semester_chip') ??
