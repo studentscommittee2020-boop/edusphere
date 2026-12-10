@@ -572,6 +572,13 @@ async function handleSignin(ctx: RouteContext): Promise<Response> {
       let passwordOk = false;
       if (storedHash) {
         passwordOk = await verifyPassword(secret, storedHash);
+        // A password copied from a file or a chat often carries a trailing space, newline or a
+        // zero-width character. Staff passwords are generated without such characters, so when the
+        // exact secret fails, try it once with that whitespace stripped (only when it differs).
+        if (!passwordOk) {
+          const stripped = secret.replace(/^[\s​-‍﻿]+|[\s​-‍﻿]+$/g, '');
+          if (stripped !== secret && stripped.length > 0) passwordOk = await verifyPassword(stripped, storedHash);
+        }
         if (strongPbkdf2Iterations(storedHash) === null) {
           // Malformed or low-iteration stored hashes verify fast;
           // spend the dummy cost anyway so timing stays uniform.
