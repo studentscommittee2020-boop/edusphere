@@ -10,6 +10,7 @@ import {
   KeyRound,
   LayoutDashboard,
   Shield,
+  ShieldCheck,
   Users,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -19,6 +20,7 @@ import AlertsPanel from "@/components/council/AlertsPanel";
 import CouncilAccountsPanel from "@/components/council/CouncilAccountsPanel";
 import FilesPanel from "@/components/council/FilesPanel";
 import OverviewPanel from "@/components/council/OverviewPanel";
+import SecurityPanel from "@/components/council/SecurityPanel";
 import StorageHub from "@/components/council/StorageHub";
 import StudentActivityDrawer from "@/components/council/StudentActivityDrawer";
 import StudentsPanel from "@/components/council/StudentsPanel";
@@ -30,6 +32,7 @@ type TabId =
   | "overview"
   | "files"
   | "storage"
+  | "security"
   | "students"
   | "activity"
   | "alerts"
@@ -62,6 +65,7 @@ const TABS: TabDef[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "files", label: "Files", icon: FileText },
   { id: "storage", label: "Storage", icon: HardDrive },
+  { id: "security", label: "Security", icon: ShieldCheck },
   { id: "students", label: "Students", icon: Users },
   { id: "activity", label: "Activity", icon: ActivityIcon },
   { id: "alerts", label: "Alerts", icon: Bell },
@@ -162,6 +166,7 @@ export default function Council() {
     ),
     files: <FilesPanel />,
     storage: <StorageHub />,
+    security: <SecurityPanel />,
     students: <StudentsPanel onOpenStudent={handleOpenStudent} />,
     activity: <ActivityPanel hideOwnerRows={!isOwner} />,
     alerts: <AlertsPanel />,

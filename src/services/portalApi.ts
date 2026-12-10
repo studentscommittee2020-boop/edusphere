@@ -1720,3 +1720,37 @@ export async function resetCouncilPassword(
   if (!email || !password) throw new Error(fallback);
   return { email, password };
 }
+
+
+// ---- Account security (owner and council): authenticator two-factor and the protected password change ----
+export interface SecurityStatus { totpEnabled: boolean; totpPending: boolean; deviceRecognised: boolean }
+
+export async function getSecurityStatus(): Promise<SecurityStatus> {
+  if (USE_MOCK) return { totpEnabled: false, totpPending: false, deviceRecognised: true };
+  const p = await apiFetchJson("/api/staff/security", { fallback: "Could not load account security.", includeDeviceHeaders: true });
+  const r = isRecord(p) ? p : {};
+  return { totpEnabled: r["totp_enabled"] === true, totpPending: r["totp_pending"] === true, deviceRecognised: r["device_recognised"] === true };
+}
+
+export async function startTotpSetup(): Promise<{ secret: string; otpauthUri: string }> {
+  if (USE_MOCK) throw new Error("Not available in demo mode.");
+  const p = await apiFetchJson("/api/staff/security/totp/setup", { method: "POST", body: {}, fallback: "Could not start two-factor setup.", includeDeviceHeaders: true });
+  const r = isRecord(p) ? p : {};
+  if (typeof r["secret"] !== "string" || typeof r["otpauth_uri"] !== "string") throw new Error("Could not start two-factor setup.");
+  return { secret: r["secret"], otpauthUri: r["otpauth_uri"] };
+}
+
+export async function enableTotp(code: string): Promise<void> {
+  if (USE_MOCK) throw new Error("Not available in demo mode.");
+  await apiFetchJson("/api/staff/security/totp/enable", { method: "POST", body: { code }, fallback: "That code is not right.", includeDeviceHeaders: true });
+}
+
+export async function changeStaffPassword(input: { currentPassword: string; newPassword: string; code: string }): Promise<void> {
+  if (USE_MOCK) throw new Error("Not available in demo mode.");
+  await apiFetchJson("/api/staff/security/password", {
+    method: "POST",
+    body: { current_password: input.currentPassword, new_password: input.newPassword, code: input.code },
+    fallback: "Could not change the password.",
+    includeDeviceHeaders: true,
+  });
+}
